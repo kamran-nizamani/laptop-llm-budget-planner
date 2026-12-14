@@ -1,0 +1,361 @@
+{
+  "scope": "Linux cloud CPU only; fresh process, not guaranteed disk-cold",
+  "runner_banner": "version: 1.1.1-dev (build 13170, commit b03a763b5)\nbuilt with GNU 11.4.0 for Linux x86_64",
+  "runner_release_sha256": "f178de154e1cdaea2903ed1f23b76547f534969e7aae31f49a11543432fb58a6",
+  "cpu": "INTEL(R) XEON(R) PLATINUM 8573C; 9 logical CPUs in affinity; cloud VM",
+  "os": "Debian GNU/Linux 13 (trixie); kernel 6.18.64; x86_64",
+  "model_revision": "8e42d41f70cb6c571f58c3f31bd9287b372d97cc",
+  "model_sha256": "b0638f08417a2d3c8652760462eb5407c6e30173cf9608ad0820757a281eea0e",
+  "model_file_bytes": 396704416,
+  "fixed_flags_except_context": [
+    "-ngl",
+    "0",
+    "-t",
+    "2",
+    "-tb",
+    "2",
+    "-b",
+    "32",
+    "-ub",
+    "32",
+    "-np",
+    "1",
+    "-ctk",
+    "f16",
+    "-ctv",
+    "f16",
+    "--host",
+    "127.0.0.1",
+    "--no-ui"
+  ],
+  "generation": {
+    "prompt": "Once upon a time in a small village, there was a curious child named Sam.",
+    "n_predict": 16,
+    "stream": true,
+    "return_tokens": true,
+    "temperature": 0,
+    "seed": 42,
+    "cache_prompt": false,
+    "ignore_eos": true
+  },
+  "samples": [
+    {
+      "pair": 1,
+      "context_tokens": 512,
+      "peak_rss_bytes": 746127360,
+      "ttft_ms": 1207,
+      "prompt_tokens": 17,
+      "output_tokens": 16
+    },
+    {
+      "pair": 1,
+      "context_tokens": 4096,
+      "peak_rss_bytes": 1157222400,
+      "ttft_ms": 2396,
+      "prompt_tokens": 17,
+      "output_tokens": 16
+    },
+    {
+      "pair": 2,
+      "context_tokens": 4096,
+      "peak_rss_bytes": 1157349376,
+      "ttft_ms": 1701,
+      "prompt_tokens": 17,
+      "output_tokens": 16
+    },
+    {
+      "pair": 2,
+      "context_tokens": 512,
+      "peak_rss_bytes": 746209280,
+      "ttft_ms": 1452,
+      "prompt_tokens": 17,
+      "output_tokens": 16
+    },
+    {
+      "pair": 3,
+      "context_tokens": 512,
+      "peak_rss_bytes": 746156032,
+      "ttft_ms": 1433,
+      "prompt_tokens": 17,
+      "output_tokens": 16
+    },
+    {
+      "pair": 3,
+      "context_tokens": 4096,
+      "peak_rss_bytes": 1157160960,
+      "ttft_ms": 2054,
+      "prompt_tokens": 17,
+      "output_tokens": 16
+    },
+    {
+      "pair": 4,
+      "context_tokens": 4096,
+      "peak_rss_bytes": 1157242880,
+      "ttft_ms": 1357,
+      "prompt_tokens": 17,
+      "output_tokens": 16
+    },
+    {
+      "pair": 4,
+      "context_tokens": 512,
+      "peak_rss_bytes": 746565632,
+      "ttft_ms": 1074,
+      "prompt_tokens": 17,
+      "output_tokens": 16
+    },
+    {
+      "pair": 5,
+      "context_tokens": 512,
+      "peak_rss_bytes": 746655744,
+      "ttft_ms": 1383,
+      "prompt_tokens": 17,
+      "output_tokens": 16
+    },
+    {
+      "pair": 5,
+      "context_tokens": 4096,
+      "peak_rss_bytes": 1157251072,
+      "ttft_ms": 2084,
+      "prompt_tokens": 17,
+      "output_tokens": 16
+    },
+    {
+      "pair": 6,
+      "context_tokens": 4096,
+      "peak_rss_bytes": 1157218304,
+      "ttft_ms": 1467,
+      "prompt_tokens": 17,
+      "output_tokens": 16
+    },
+    {
+      "pair": 6,
+      "context_tokens": 512,
+      "peak_rss_bytes": 746127360,
+      "ttft_ms": 937,
+      "prompt_tokens": 17,
+      "output_tokens": 16
+    },
+    {
+      "pair": 7,
+      "context_tokens": 512,
+      "peak_rss_bytes": 746160128,
+      "ttft_ms": 955,
+      "prompt_tokens": 17,
+      "output_tokens": 16
+    },
+    {
+      "pair": 7,
+      "context_tokens": 4096,
+      "peak_rss_bytes": 1157599232,
+      "ttft_ms": 2045,
+      "prompt_tokens": 17,
+      "output_tokens": 16
+    },
+    {
+      "pair": 8,
+      "context_tokens": 4096,
+      "peak_rss_bytes": 1157439488,
+      "ttft_ms": 1568,
+      "prompt_tokens": 17,
+      "output_tokens": 16
+    },
+    {
+      "pair": 8,
+      "context_tokens": 512,
+      "peak_rss_bytes": 746188800,
+      "ttft_ms": 1028,
+      "prompt_tokens": 17,
+      "output_tokens": 16
+    },
+    {
+      "pair": 9,
+      "context_tokens": 512,
+      "peak_rss_bytes": 746127360,
+      "ttft_ms": 1027,
+      "prompt_tokens": 17,
+      "output_tokens": 16
+    },
+    {
+      "pair": 9,
+      "context_tokens": 4096,
+      "peak_rss_bytes": 1157685248,
+      "ttft_ms": 1472,
+      "prompt_tokens": 17,
+      "output_tokens": 16
+    },
+    {
+      "pair": 10,
+      "context_tokens": 4096,
+      "peak_rss_bytes": 1157599232,
+      "ttft_ms": 1497,
+      "prompt_tokens": 17,
+      "output_tokens": 16
+    },
+    {
+      "pair": 10,
+      "context_tokens": 512,
+      "peak_rss_bytes": 746123264,
+      "ttft_ms": 949,
+      "prompt_tokens": 17,
+      "output_tokens": 16
+    },
+    {
+      "pair": 11,
+      "context_tokens": 512,
+      "peak_rss_bytes": 746127360,
+      "ttft_ms": 946,
+      "prompt_tokens": 17,
+      "output_tokens": 16
+    },
+    {
+      "pair": 11,
+      "context_tokens": 4096,
+      "peak_rss_bytes": 1157623808,
+      "ttft_ms": 1486,
+      "prompt_tokens": 17,
+      "output_tokens": 16
+    },
+    {
+      "pair": 12,
+      "context_tokens": 4096,
+      "peak_rss_bytes": 1157443584,
+      "ttft_ms": 1286,
+      "prompt_tokens": 17,
+      "output_tokens": 16
+    },
+    {
+      "pair": 12,
+      "context_tokens": 512,
+      "peak_rss_bytes": 746582016,
+      "ttft_ms": 910,
+      "prompt_tokens": 17,
+      "output_tokens": 16
+    },
+    {
+      "pair": 13,
+      "context_tokens": 512,
+      "peak_rss_bytes": 746123264,
+      "ttft_ms": 1549,
+      "prompt_tokens": 17,
+      "output_tokens": 16
+    },
+    {
+      "pair": 13,
+      "context_tokens": 4096,
+      "peak_rss_bytes": 1157697536,
+      "ttft_ms": 1959,
+      "prompt_tokens": 17,
+      "output_tokens": 16
+    },
+    {
+      "pair": 14,
+      "context_tokens": 4096,
+      "peak_rss_bytes": 1157705728,
+      "ttft_ms": 1358,
+      "prompt_tokens": 17,
+      "output_tokens": 16
+    },
+    {
+      "pair": 14,
+      "context_tokens": 512,
+      "peak_rss_bytes": 746688512,
+      "ttft_ms": 1077,
+      "prompt_tokens": 17,
+      "output_tokens": 16
+    },
+    {
+      "pair": 15,
+      "context_tokens": 512,
+      "peak_rss_bytes": 746209280,
+      "ttft_ms": 961,
+      "prompt_tokens": 17,
+      "output_tokens": 16
+    },
+    {
+      "pair": 15,
+      "context_tokens": 4096,
+      "peak_rss_bytes": 1157218304,
+      "ttft_ms": 2355,
+      "prompt_tokens": 17,
+      "output_tokens": 16
+    },
+    {
+      "pair": 16,
+      "context_tokens": 4096,
+      "peak_rss_bytes": 1157689344,
+      "ttft_ms": 2188,
+      "prompt_tokens": 17,
+      "output_tokens": 16
+    },
+    {
+      "pair": 16,
+      "context_tokens": 512,
+      "peak_rss_bytes": 746205184,
+      "ttft_ms": 3312,
+      "prompt_tokens": 17,
+      "output_tokens": 16
+    },
+    {
+      "pair": 17,
+      "context_tokens": 512,
+      "peak_rss_bytes": 746209280,
+      "ttft_ms": 1275,
+      "prompt_tokens": 17,
+      "output_tokens": 16
+    },
+    {
+      "pair": 17,
+      "context_tokens": 4096,
+      "peak_rss_bytes": 1157443584,
+      "ttft_ms": 2953,
+      "prompt_tokens": 17,
+      "output_tokens": 16
+    },
+    {
+      "pair": 18,
+      "context_tokens": 4096,
+      "failure": "timeout",
+      "reason": "llama-server readiness timeout"
+    },
+    {
+      "pair": 18,
+      "context_tokens": 512,
+      "peak_rss_bytes": 746668032,
+      "ttft_ms": 1922,
+      "prompt_tokens": 17,
+      "output_tokens": 16
+    },
+    {
+      "pair": 19,
+      "context_tokens": 512,
+      "peak_rss_bytes": 746123264,
+      "ttft_ms": 1261,
+      "prompt_tokens": 17,
+      "output_tokens": 16
+    },
+    {
+      "pair": 19,
+      "context_tokens": 4096,
+      "peak_rss_bytes": 1157414912,
+      "ttft_ms": 3545,
+      "prompt_tokens": 17,
+      "output_tokens": 16
+    },
+    {
+      "pair": 20,
+      "context_tokens": 4096,
+      "peak_rss_bytes": 1157443584,
+      "ttft_ms": 3565,
+      "prompt_tokens": 17,
+      "output_tokens": 16
+    },
+    {
+      "pair": 20,
+      "context_tokens": 512,
+      "peak_rss_bytes": 746659840,
+      "ttft_ms": 2733,
+      "prompt_tokens": 17,
+      "output_tokens": 16
+    }
+  ]
+}

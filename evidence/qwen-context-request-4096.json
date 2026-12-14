@@ -1,0 +1,234 @@
+{
+  "model": {
+    "revision": "8e42d41f70cb6c571f58c3f31bd9287b372d97cc",
+    "layers": 28,
+    "key_value_heads": 8,
+    "head_dim": 128,
+    "model_context_tokens": 40960,
+    "source": "https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/blob/8e42d41f70cb6c571f58c3f31bd9287b372d97cc/Qwen3-0.6B-Q4_K_M.gguf"
+  },
+  "workload": {
+    "cpu": "INTEL(R) XEON(R) PLATINUM 8573C; 9 logical CPUs in affinity; cloud VM",
+    "os": "Debian GNU/Linux 13 (trixie); kernel 6.18.64; x86_64",
+    "runtime": "llama.cpp b13170 ubuntu-x64; CPU-only; -c4096 -b32 -ub32 -np1",
+    "model_revision": "8e42d41f70cb6c571f58c3f31bd9287b372d97cc",
+    "artifact_sha256": "b0638f08417a2d3c8652760462eb5407c6e30173cf9608ad0820757a281eea0e",
+    "threads": 2,
+    "prompt_tokens": 17,
+    "output_tokens": 16,
+    "context_tokens": 4096,
+    "batch_tokens": 32,
+    "state": "cold",
+    "cache_dtype": "f16",
+    "workload_id": "qwen-same-file-v1:d4592ea0e6e7112ae23a1d4258e9b58e46283eb16987d76853008dcb2e4fcd1d"
+  },
+  "profiles": [
+    {
+      "workload": {
+        "cpu": "INTEL(R) XEON(R) PLATINUM 8573C; 9 logical CPUs in affinity; cloud VM",
+        "os": "Debian GNU/Linux 13 (trixie); kernel 6.18.64; x86_64",
+        "runtime": "llama.cpp b13170 ubuntu-x64; CPU-only; -c512 -b32 -ub32 -np1",
+        "model_revision": "8e42d41f70cb6c571f58c3f31bd9287b372d97cc",
+        "artifact_sha256": "b0638f08417a2d3c8652760462eb5407c6e30173cf9608ad0820757a281eea0e",
+        "threads": 2,
+        "prompt_tokens": 17,
+        "output_tokens": 16,
+        "context_tokens": 512,
+        "batch_tokens": 32,
+        "state": "cold",
+        "cache_dtype": "f16",
+        "workload_id": "qwen-same-file-v1:d4592ea0e6e7112ae23a1d4258e9b58e46283eb16987d76853008dcb2e4fcd1d"
+      },
+      "provenance": "measured",
+      "source": "Authenticated local fresh llama-server process; SSE and Linux VmHWM.",
+      "runs": [
+        {
+          "peak_rss_bytes": 746213376,
+          "ttft_ms": 2432
+        },
+        {
+          "peak_rss_bytes": 746397696,
+          "ttft_ms": 878
+        },
+        {
+          "peak_rss_bytes": 746680320,
+          "ttft_ms": 969
+        },
+        {
+          "peak_rss_bytes": 746397696,
+          "ttft_ms": 974
+        },
+        {
+          "peak_rss_bytes": 746172416,
+          "ttft_ms": 1254
+        },
+        {
+          "peak_rss_bytes": 746659840,
+          "ttft_ms": 905
+        },
+        {
+          "peak_rss_bytes": 746409984,
+          "ttft_ms": 997
+        },
+        {
+          "peak_rss_bytes": 746184704,
+          "ttft_ms": 927
+        },
+        {
+          "peak_rss_bytes": 746409984,
+          "ttft_ms": 1564
+        },
+        {
+          "peak_rss_bytes": 746565632,
+          "ttft_ms": 1418
+        },
+        {
+          "peak_rss_bytes": 746545152,
+          "ttft_ms": 1150
+        },
+        {
+          "peak_rss_bytes": 746397696,
+          "ttft_ms": 1046
+        },
+        {
+          "peak_rss_bytes": 746205184,
+          "ttft_ms": 912
+        },
+        {
+          "peak_rss_bytes": 746209280,
+          "ttft_ms": 1010
+        },
+        {
+          "peak_rss_bytes": 746385408,
+          "ttft_ms": 1047
+        },
+        {
+          "peak_rss_bytes": 746409984,
+          "ttft_ms": 1083
+        },
+        {
+          "peak_rss_bytes": 746217472,
+          "ttft_ms": 1096
+        },
+        {
+          "peak_rss_bytes": 746590208,
+          "ttft_ms": 1022
+        },
+        {
+          "peak_rss_bytes": 746217472,
+          "ttft_ms": 1077
+        },
+        {
+          "peak_rss_bytes": 746127360,
+          "ttft_ms": 1272
+        }
+      ]
+    },
+    {
+      "workload": {
+        "cpu": "INTEL(R) XEON(R) PLATINUM 8573C; 9 logical CPUs in affinity; cloud VM",
+        "os": "Debian GNU/Linux 13 (trixie); kernel 6.18.64; x86_64",
+        "runtime": "llama.cpp b13170 ubuntu-x64; CPU-only; -c4096 -b32 -ub32 -np1",
+        "model_revision": "8e42d41f70cb6c571f58c3f31bd9287b372d97cc",
+        "artifact_sha256": "b0638f08417a2d3c8652760462eb5407c6e30173cf9608ad0820757a281eea0e",
+        "threads": 2,
+        "prompt_tokens": 17,
+        "output_tokens": 16,
+        "context_tokens": 4096,
+        "batch_tokens": 32,
+        "state": "cold",
+        "cache_dtype": "f16",
+        "workload_id": "qwen-same-file-v1:d4592ea0e6e7112ae23a1d4258e9b58e46283eb16987d76853008dcb2e4fcd1d"
+      },
+      "provenance": "measured",
+      "source": "Authenticated local fresh llama-server process; SSE and Linux VmHWM.",
+      "runs": [
+        {
+          "peak_rss_bytes": 1157693440,
+          "ttft_ms": 2578
+        },
+        {
+          "peak_rss_bytes": 1157193728,
+          "ttft_ms": 2095
+        },
+        {
+          "peak_rss_bytes": 1157353472,
+          "ttft_ms": 1439
+        },
+        {
+          "peak_rss_bytes": 1157246976,
+          "ttft_ms": 1424
+        },
+        {
+          "peak_rss_bytes": 1157193728,
+          "ttft_ms": 2286
+        },
+        {
+          "peak_rss_bytes": 1157193728,
+          "ttft_ms": 1499
+        },
+        {
+          "peak_rss_bytes": 1157349376,
+          "ttft_ms": 1869
+        },
+        {
+          "peak_rss_bytes": 1157349376,
+          "ttft_ms": 1162
+        },
+        {
+          "peak_rss_bytes": 1157152768,
+          "ttft_ms": 2282
+        },
+        {
+          "peak_rss_bytes": 1157599232,
+          "ttft_ms": 1834
+        },
+        {
+          "peak_rss_bytes": 1157206016,
+          "ttft_ms": 3776
+        },
+        {
+          "peak_rss_bytes": 1157689344,
+          "ttft_ms": 2537
+        },
+        {
+          "peak_rss_bytes": 1157443584,
+          "ttft_ms": 1972
+        },
+        {
+          "peak_rss_bytes": 1157160960,
+          "ttft_ms": 1303
+        },
+        {
+          "peak_rss_bytes": 1157701632,
+          "ttft_ms": 1541
+        },
+        {
+          "peak_rss_bytes": 1157193728,
+          "ttft_ms": 1639
+        },
+        {
+          "peak_rss_bytes": 1157414912,
+          "ttft_ms": 1461
+        },
+        {
+          "peak_rss_bytes": 1157238784,
+          "ttft_ms": 1315
+        },
+        {
+          "peak_rss_bytes": 1157206016,
+          "ttft_ms": 1911
+        },
+        {
+          "peak_rss_bytes": 1157206016,
+          "ttft_ms": 1216
+        }
+      ]
+    }
+  ],
+  "budget": {
+    "ram_mib": 907,
+    "reserve_mib": 0,
+    "max_ttft_ms": 60000
+  }
+}

@@ -1,0 +1,133 @@
+{
+  "model": {
+    "revision": "499bc8821c6b12b4e53c5bffcb21ec206f212d81",
+    "layers": 6,
+    "key_value_heads": 6,
+    "head_dim": 48,
+    "model_context_tokens": 128,
+    "source": "https://huggingface.co/ggml-org/models/blob/499bc8821c6b12b4e53c5bffcb21ec206f212d81/tinyllamas/stories15M-q4_0.gguf"
+  },
+  "workload": {
+    "cpu": "AMD EPYC 9V74 80-Core Processor; 9 logical CPUs in affinity; cloud VM",
+    "os": "Debian GNU/Linux 13 (trixie); kernel 6.18.64; x86_64",
+    "runtime": "llama.cpp b13170 ubuntu-x64; CPU-only mmap default; -c128 -b32 -ub32 -np1",
+    "model_revision": "499bc8821c6b12b4e53c5bffcb21ec206f212d81",
+    "artifact_sha256": "66967fbece6dbe97886593fdbb73589584927e29119ec31f08090732d1861739",
+    "threads": 2,
+    "prompt_tokens": 18,
+    "output_tokens": 16,
+    "context_tokens": 128,
+    "batch_tokens": 32,
+    "workload_id": "fresh-server-sse-v1:d4592ea0e6e7112ae23a1d4258e9b58e46283eb16987d76853008dcb2e4fcd1d",
+    "state": "cold",
+    "cache_dtype": "f16"
+  },
+  "budget": {
+    "ram_mib": 512,
+    "reserve_mib": 256,
+    "max_ttft_ms": 1000
+  },
+  "profiles": [
+    {
+      "workload": {
+        "cpu": "AMD EPYC 9V74 80-Core Processor; 9 logical CPUs in affinity; cloud VM",
+        "os": "Debian GNU/Linux 13 (trixie); kernel 6.18.64; x86_64",
+        "runtime": "llama.cpp b13170 ubuntu-x64; CPU-only mmap default; -c128 -b32 -ub32 -np1",
+        "model_revision": "499bc8821c6b12b4e53c5bffcb21ec206f212d81",
+        "artifact_sha256": "66967fbece6dbe97886593fdbb73589584927e29119ec31f08090732d1861739",
+        "threads": 2,
+        "prompt_tokens": 18,
+        "output_tokens": 16,
+        "context_tokens": 128,
+        "batch_tokens": 32,
+        "workload_id": "fresh-server-sse-v1:d4592ea0e6e7112ae23a1d4258e9b58e46283eb16987d76853008dcb2e4fcd1d",
+        "state": "cold",
+        "cache_dtype": "f16"
+      },
+      "provenance": "measured",
+      "source": "Fresh local llama-server process; SSE first emitted token; Linux VmHWM.",
+      "runs": [
+        {
+          "peak_rss_bytes": 52248576,
+          "ttft_ms": 137
+        },
+        {
+          "peak_rss_bytes": 52277248,
+          "ttft_ms": 123
+        },
+        {
+          "peak_rss_bytes": 52416512,
+          "ttft_ms": 98
+        },
+        {
+          "peak_rss_bytes": 52514816,
+          "ttft_ms": 92
+        },
+        {
+          "peak_rss_bytes": 52350976,
+          "ttft_ms": 93
+        },
+        {
+          "peak_rss_bytes": 52269056,
+          "ttft_ms": 107
+        },
+        {
+          "peak_rss_bytes": 52465664,
+          "ttft_ms": 120
+        },
+        {
+          "peak_rss_bytes": 52682752,
+          "ttft_ms": 103
+        },
+        {
+          "peak_rss_bytes": 52514816,
+          "ttft_ms": 94
+        },
+        {
+          "peak_rss_bytes": 52510720,
+          "ttft_ms": 101
+        },
+        {
+          "peak_rss_bytes": 52686848,
+          "ttft_ms": 103
+        },
+        {
+          "peak_rss_bytes": 52695040,
+          "ttft_ms": 99
+        },
+        {
+          "peak_rss_bytes": 52260864,
+          "ttft_ms": 108
+        },
+        {
+          "peak_rss_bytes": 52252672,
+          "ttft_ms": 89
+        },
+        {
+          "peak_rss_bytes": 52461568,
+          "ttft_ms": 111
+        },
+        {
+          "peak_rss_bytes": 52424704,
+          "ttft_ms": 95
+        },
+        {
+          "peak_rss_bytes": 52248576,
+          "ttft_ms": 90
+        },
+        {
+          "peak_rss_bytes": 52424704,
+          "ttft_ms": 100
+        },
+        {
+          "peak_rss_bytes": 52269056,
+          "ttft_ms": 95
+        },
+        {
+          "peak_rss_bytes": 52457472,
+          "ttft_ms": 102
+        }
+      ]
+    }
+  ]
+}

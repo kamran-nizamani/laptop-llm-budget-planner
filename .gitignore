@@ -1,0 +1,8 @@
+__pycache__/
+*.pyc
+.venv/
+local-measurements.json
+local-qwen-results/
+*.failed.log
+*.gguf
+.env

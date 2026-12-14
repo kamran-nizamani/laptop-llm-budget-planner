@@ -1,0 +1,69 @@
+"""Linux-only controlled comparison of two contexts on one pinned GGUF."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import platform
+import re
+import subprocess
+
+from run_cloud_cpu import FLAGS, GEN, trial
+
+REV = '8e42d41f70cb6c571f58c3f31bd9287b372d97cc'
+SHA = 'b0638f08417a2d3c8652760462eb5407c6e30173cf9608ad0820757a281eea0e'
+CONTEXTS = (512, 4096)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('server', type=Path)
+    parser.add_argument('model', type=Path)
+    parser.add_argument('output', type=Path)
+    args = parser.parse_args()
+    server, model = args.server.resolve(), args.model.resolve()
+    version = subprocess.run([str(server), '--version'], capture_output=True, text=True, check=True)
+    banner = (version.stdout + version.stderr).strip()
+    if 'build 13170, commit b03a763b5' not in banner:
+        raise SystemExit('Unexpected llama.cpp build')
+    with model.open('rb') as source:
+        if hashlib.file_digest(source, 'sha256').hexdigest() != SHA:
+            raise SystemExit('Unexpected GGUF checksum')
+    base = FLAGS.copy()
+    slot = base.index('-c') + 1
+    rows = []
+    for pair in range(20):
+        for context in CONTEXTS if pair % 2 == 0 else CONTEXTS[::-1]:
+            flags = base.copy()
+            flags[slot] = str(context)
+            identity = {'pair': pair + 1, 'context_tokens': context}
+            try:
+                metrics, count = trial(server, model, args.output.with_suffix('.failed.log'), flags, context, readiness_seconds=30)
+                row = {**identity, **metrics, 'prompt_tokens': count, 'output_tokens': GEN['n_predict']}
+            except RuntimeError as exc:
+                row = {**identity, 'failure': 'runtime_error', 'reason': str(exc)}
+            except TimeoutError as exc:
+                row = {**identity, 'failure': 'timeout', 'reason': str(exc)}
+            rows.append(row)
+            print(json.dumps(row), flush=True)
+    cpu = re.search(r'^model name\s*:\s*(.+)$', Path('/proc/cpuinfo').read_text(), re.M)[1]
+    result = {
+        'scope': 'Linux cloud CPU only; fresh process, not guaranteed disk-cold',
+        'runner_banner': banner,
+        'runner_release_sha256': 'f178de154e1cdaea2903ed1f23b76547f534969e7aae31f49a11543432fb58a6',
+        'cpu': f'{cpu}; {len(os.sched_getaffinity(0))} logical CPUs in affinity; cloud VM',
+        'os': f"{platform.freedesktop_os_release().get('PRETTY_NAME', platform.system())}; kernel {platform.release()}; {platform.machine()}",
+        'model_revision': REV, 'model_sha256': SHA, 'model_file_bytes': model.stat().st_size,
+        'fixed_flags_except_context': base[:slot-1] + base[slot+1:],
+        'generation': GEN, 'readiness_deadline_seconds': 30,
+        'samples': rows,
+    }
+    args.output.write_text(json.dumps(result, indent=2)+'\n')
+    if any('failure' in row for row in rows):
+        raise SystemExit('One or more runs failed; failure records were retained')
+    if len({row['prompt_tokens'] for row in rows}) != 1:
+        raise SystemExit('Prompt token count differed across trials')
+
+
+if __name__ == '__main__':
+    main()

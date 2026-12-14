@@ -1,0 +1,21 @@
+{
+  "available_ram_bytes": 268435456,
+  "decision": "within_observed_budget",
+  "dense_kv_bytes_estimate": 884736,
+  "max_ttft_ms": 1000,
+  "model_config_source": "https://huggingface.co/ggml-org/models/blob/499bc8821c6b12b4e53c5bffcb21ec206f212d81/tinyllamas/stories15M-q4_0.gguf",
+  "profile": {
+    "failed_runs": 0,
+    "failure_types": [],
+    "max_observed_peak_rss_bytes": 52695040,
+    "observed_nearest_rank_p95_ttft_ms": 123,
+    "observed_rss_headroom_bytes": 215740416,
+    "provenance": "measured",
+    "runs": 20,
+    "source": "Fresh local llama-server process; SSE first emitted token; Linux VmHWM.",
+    "successful_runs": 20
+  },
+  "reasons": [
+    "exact_measured_profile"
+  ]
+}

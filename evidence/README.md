@@ -1,0 +1,94 @@
+# Real cloud CPU check for the Laptop LLM Budget Planner
+
+This directory contains measured inference records, the local runner, and the planner's JSON output. No weights, executable, credentials, or generated text are included.
+
+**What ran:** 20 fresh llama.cpp b13170 server processes on an AMD EPYC 9V74 cloud CPU, with 2 inference threads and no GPU offload. Each generated all 16 requested tokens from the same 18-token prompt (count includes the model's special token). The 19,077,344-byte TinyStories-15M Q4_0 model has a 128-token context according to this exact GGUF and runtime; the benchmark allocated 128 slots and used F16 K and V. These counts characterize the workload, not text quality.
+
+**What the planner observed:** 20 successful trials; nearest-rank p95 first-token latency **123 ms**; peak process RSS **52,695,040 bytes** (about **50.25 MiB**). For the illustrative 256 MiB process budget and 1,000 ms latency target, the planner returned `within_observed_budget`. The dense KV estimate is 884,736 bytes, not the total RSS.
+
+## Verify the recorded result, offline
+
+Run from the repository root:
+
+```sh
+python3 planner.py evidence/cloud-cpu-profile.json
+```
+
+It should exit 0. The input carries the exact key and measured observations; rerunning this command checks the budget calculation and replay, not inference or measurement on a different device.
+
+## Reproduce comparable measurements on compatible Linux x86-64
+
+Download the pinned CPU runtime release and the public GGUF, then compare their SHA-256 values before extracting the runtime. They are not needed to replay the supplied result.
+
+| Item | Pinned source | SHA-256 |
+|---|---|---|
+| CPU runtime | [llama.cpp b13170 Ubuntu x86-64 archive](https://github.com/ggml-org/llama.cpp/releases/download/b13170/llama-b13170-bin-ubuntu-x64.tar.gz) | `f178de154e1cdaea2903ed1f23b76547f534969e7aae31f49a11543432fb58a6` |
+| Weights | [ggml-org TinyStories-15M Q4_0 GGUF, pinned revision](https://huggingface.co/ggml-org/models/resolve/499bc8821c6b12b4e53c5bffcb21ec206f212d81/tinyllamas/stories15M-q4_0.gguf) | `66967fbece6dbe97886593fdbb73589584927e29119ec31f08090732d1861739` |
+
+```sh
+python3 evidence/run_cloud_cpu.py llama-b13170/llama-server stories15M-q4_0.gguf local-measurements.json
+python3 planner.py local-measurements.json
+```
+
+The runner needs Python 3.11+ and Linux `/proc`, binds only to a private loopback port with a random per-process API token, and stops the server after each run. It uses no remote calls or runtime model downloads. The runner checks the model SHA, generation counts, absence of prompt cache reuse, and that the output wasn't truncated. Every measured attempt is recorded; failed attempts are not discarded.
+
+**Timing protocol:** process launch to receipt of the first streamed token ID, including server startup, up to a few milliseconds of readiness polling, model load, prefill, first decode and local IPC. This is a **fresh-process cold workload**, not cold disk cache; OS file caching was not cleared. Peak RSS is Linux process `VmHWM`, read after streaming completes, not total system RAM or allocator reservations. The recorded sample describes one prompt, artifact, runtime and cloud CPU class, not gateway/server concurrency, different models, or your target laptop. The 20-run result is a workflow demonstration, not a general performance prediction.
+
+[llama.cpp pinned server API](https://github.com/ggml-org/llama.cpp/blob/b13170/tools/server/README.md) · [Original TinyStories checkpoint series](https://github.com/karpathy/llama2.c#models)
+
+## Same GGUF, two context settings
+
+`qwen-context-runs.json` keeps raw measurements from two configurations of
+the official Qwen3-0.6B Q4_K_M GGUF. The runner was the same Linux CPU
+build (llama.cpp b13170), with one slot, two threads, batch and microbatch 32,
+and f16 K/V cache. The only setting changed between runs was configured
+context: 512 or 4,096 tokens. Each process received the same prompt (17
+tokens as reported by the runner) and generated exactly 16 tokens. There
+were 20 fresh processes at each context, alternating which context ran first
+in each pair. Prompt cache reuse was disabled and token accounting was
+checked. The runner's slot context was verified on each trial.
+
+Memory is the process resident high-water mark (Linux VmHWM); timing is
+launch to first streamed token, including startup. A fresh process is not
+necessarily disk-cache cold. These are cloud CPU results, not a benchmark of
+a laptop, system-wide memory, VRAM, answer quality, or every Qwen workload.
+
+The GGUF has 28 layers, eight K/V heads, head dimension 128, and metadata
+context length 40,960. Read the checked-in report for the measured peak-RSS
+ranges and the illustrative process-memory boundary. That boundary is only
+an example between the measured ranges, not a suggested laptop RAM size.
+The latency limit for that example is 60 seconds to isolate the memory verdict.
+
+### Reproduce on Linux x86-64
+
+Get the official [Qwen GGUF](https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/blob/8e42d41f70cb6c571f58c3f31bd9287b372d97cc/Qwen3-0.6B-Q4_K_M.gguf)
+and [llama.cpp Ubuntu x64 release archive](https://github.com/ggml-org/llama.cpp/releases/expanded_assets/b13170).
+The model SHA-256 is `b0638f08417a2d3c8652760462eb5407c6e30173cf9608ad0820757a281eea0e`.
+The runner archive SHA-256 is
+`f178de154e1cdaea2903ed1f23b76547f534969e7aae31f49a11543432fb58a6`.
+Verify the archive before extracting it; the script separately verifies the
+installed server version and model checksum. Neither binary nor weights are
+distributed in this project.
+
+```bash
+mkdir -p local-qwen-results
+python3 evidence/run_qwen_context.py /path/to/llama-server /path/to/model.gguf local-qwen-results/qwen-context-runs.json
+python3 evidence/summarize_qwen_context.py local-qwen-results
+```
+
+The summary refuses to claim different memory fit if there is no whole-MiB
+boundary between the observed ranges at which the weights alone would fit.
+Use the emitted request files with `python3 planner.py REQUEST.json` when a
+separating range exists. New runs are automatically identified by their host
+and should not be expected to reproduce the same resource measurements.
+
+### Observed result on this cloud VM
+
+| Context | Peak RSS range (MiB) | p95 launch-to-first-token |
+| ---: | ---: | ---: |
+| 512 | 711.56 to 712.09 | 1564 ms |
+| 4,096 | 1103.55 to 1104.07 | 2578 ms |
+
+The same 378.33 MiB weight file would pass a file-size check at the illustrative 907 MiB process budget. The planner passed the 512-token profile and rejected the 4,096-token profile on measured RSS alone. Both completed 20/20 runs. This threshold was chosen after measuring as a demonstration, not as a held-out prediction.
+
+The first 40-run pilot (retained in `qwen-context-pilot.json`) had one server-readiness timeout at 4,096 with the original polling limit. The result above uses a new 40-run series with a 30-second readiness deadline for both contexts; the pilot was not pooled into its statistics. Startup timing still starts at process launch.

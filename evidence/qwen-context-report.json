@@ -1,0 +1,64 @@
+{
+  "scope": "Linux cloud CPU only; fresh process, not guaranteed disk-cold",
+  "model_file_bytes": 396704416,
+  "stats": {
+    "512": {
+      "max_peak_rss_bytes": 746680320,
+      "min_peak_rss_bytes": 746127360,
+      "median_peak_rss_bytes": 746397696.0,
+      "p95_launch_to_first_token_ms": 1564
+    },
+    "4096": {
+      "max_peak_rss_bytes": 1157701632,
+      "min_peak_rss_bytes": 1157152768,
+      "median_peak_rss_bytes": 1157242880.0,
+      "p95_launch_to_first_token_ms": 2578
+    }
+  },
+  "illustrative_process_budget_mib": 907,
+  "same_file_bytes_fit_budget_for_both": true,
+  "planner_reports": {
+    "512": {
+      "decision": "within_observed_budget",
+      "reasons": [
+        "exact_measured_profile"
+      ],
+      "available_ram_bytes": 951058432,
+      "dense_kv_bytes_estimate": 58720256,
+      "model_config_source": "https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/blob/8e42d41f70cb6c571f58c3f31bd9287b372d97cc/Qwen3-0.6B-Q4_K_M.gguf",
+      "max_ttft_ms": 60000,
+      "profile": {
+        "provenance": "measured",
+        "source": "Authenticated local fresh llama-server process; SSE and Linux VmHWM.",
+        "runs": 20,
+        "max_observed_peak_rss_bytes": 746680320,
+        "observed_nearest_rank_p95_ttft_ms": 1564,
+        "observed_rss_headroom_bytes": 204378112,
+        "successful_runs": 20,
+        "failed_runs": 0,
+        "failure_types": []
+      }
+    },
+    "4096": {
+      "decision": "over_budget",
+      "reasons": [
+        "observed_peak_rss_above_ram_budget"
+      ],
+      "available_ram_bytes": 951058432,
+      "dense_kv_bytes_estimate": 469762048,
+      "model_config_source": "https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/blob/8e42d41f70cb6c571f58c3f31bd9287b372d97cc/Qwen3-0.6B-Q4_K_M.gguf",
+      "max_ttft_ms": 60000,
+      "profile": {
+        "provenance": "measured",
+        "source": "Authenticated local fresh llama-server process; SSE and Linux VmHWM.",
+        "runs": 20,
+        "max_observed_peak_rss_bytes": 1157701632,
+        "observed_nearest_rank_p95_ttft_ms": 2578,
+        "observed_rss_headroom_bytes": -206643200,
+        "successful_runs": 20,
+        "failed_runs": 0,
+        "failure_types": []
+      }
+    }
+  }
+}

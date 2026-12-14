@@ -1,0 +1,80 @@
+"""Build two planner requests from the fixed-length Qwen study."""
+import hashlib
+import json
+import math
+from pathlib import Path
+import statistics
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from planner import evaluate, percentile95
+from run_qwen_context import CONTEXTS, REV, SHA
+
+MIB = 1024**2
+
+
+def summarize(raw):
+    if raw['model_revision'] != REV or raw['model_sha256'] != SHA:
+        raise ValueError('unexpected model provenance')
+    rows = raw['samples']
+    if len(rows) != 40 or any('failure' in row for row in rows):
+        raise ValueError('expected 40 successful runs')
+    expected_order = [(pair, c) for pair in range(1, 21)
+                      for c in (CONTEXTS if pair % 2 else CONTEXTS[::-1])]
+    if [(r['pair'], r['context_tokens']) for r in rows] != expected_order:
+        raise ValueError('invalid or missing paired trial')
+    if {r['prompt_tokens'] for r in rows} != {17} or {r['output_tokens'] for r in rows} != {16}:
+        raise ValueError('different token counts')
+    grouped = {c: [{k: r[k] for k in ('peak_rss_bytes', 'ttft_ms')} for r in rows
+                   if r['context_tokens'] == c] for c in CONTEXTS}
+    stats = {}
+    for c, runs in grouped.items():
+        rss = [r['peak_rss_bytes'] for r in runs]
+        stats[c] = {'max_peak_rss_bytes': max(rss), 'min_peak_rss_bytes': min(rss),
+                    'median_peak_rss_bytes': statistics.median(rss),
+                    'p95_launch_to_first_token_ms': percentile95([r['ttft_ms'] for r in runs])}
+
+    def write_requests(budget_mib):
+        work = {c: {
+            'cpu': raw['cpu'], 'os': raw['os'], 'runtime':
+            f'llama.cpp b13170 ubuntu-x64; CPU-only; -c{c} -b32 -ub32 -np1',
+            'model_revision': REV, 'artifact_sha256': SHA, 'threads': 2,
+            'prompt_tokens': 17, 'output_tokens': 16, 'context_tokens': c,
+            'batch_tokens': 32, 'state': 'cold', 'cache_dtype': 'f16',
+            'workload_id': 'qwen-same-file-v1:' + hashlib.sha256(
+                json.dumps(raw['generation'], sort_keys=True).encode()).hexdigest(),
+        } for c in CONTEXTS}
+        model = {'revision': REV, 'layers': 28, 'key_value_heads': 8, 'head_dim': 128,
+                 'model_context_tokens': 40960, 'source':
+                 f'https://huggingface.co/Qwen/Qwen3-0.6B-GGUF/blob/{REV}/Qwen3-0.6B-Q4_K_M.gguf'}
+        profiles = [{'workload': work[c], 'provenance': 'measured',
+                     'source': 'Authenticated local fresh llama-server process; SSE and Linux VmHWM.',
+                     'runs': grouped[c]} for c in CONTEXTS]
+        return {c: {'model': model, 'workload': work[c], 'profiles': profiles,
+                    'budget': {'ram_mib': budget_mib, 'reserve_mib': 0, 'max_ttft_ms': 60000}} for c in CONTEXTS}
+
+    low, high = (stats[c] for c in CONTEXTS)
+    left = max(low['max_peak_rss_bytes'], raw['model_file_bytes'])
+    right = high['min_peak_rss_bytes']
+    budget = math.floor((left + right) / (2 * MIB))
+    if left < budget * MIB < right:
+        requests = write_requests(budget)
+        decisions = {str(c): evaluate(req) for c, req in requests.items()}
+        if [decisions[str(c)]['decision'] for c in CONTEXTS] != ['within_observed_budget', 'over_budget']:
+            raise ValueError('planner did not discriminate at the illustrative budget')
+        file_only_within = raw['model_file_bytes'] <= budget * MIB
+    else:
+        budget, decisions, file_only_within, requests = None, None, None, {}
+    return ({'scope': raw['scope'], 'model_file_bytes': raw['model_file_bytes'],
+             'stats': stats, 'illustrative_process_budget_mib': budget,
+             'same_file_bytes_fit_budget_for_both': file_only_within,
+             'planner_reports': decisions}, requests)
+
+
+if __name__ == '__main__':
+    root = Path(sys.argv[1])
+    raw = json.loads((root / 'qwen-context-runs.json').read_text())
+    report, requests = summarize(raw)
+    (root / 'qwen-context-report.json').write_text(json.dumps(report, indent=2)+'\n')
+    for ctx, row in requests.items():
+        (root / f'qwen-context-request-{ctx}.json').write_text(json.dumps(row, indent=2)+'\n')
