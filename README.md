@@ -1,10 +1,23 @@
 # Laptop LLM Budget Planner
 
-Screen one **CPU-only, single-sequence, dense decoder** configuration against a RAM budget and a first-token latency target. The CLI combines a transparent KV-cache estimate with your measured runs from the **exact** workload. It won't recommend a configuration based on a model filename, its weight-file size, a different laptop, or an estimate alone.
+Screen one **CPU-only, single-sequence, dense decoder** configuration against a RAM budget and a first-token latency target. The planner combines a transparent KV-cache estimate with your measured runs from the **exact** workload. It won't recommend a configuration based on a model filename, its weight-file size, a different laptop, or an estimate alone.
 
 ## Try it
 
 Python 3.10+; no third-party dependencies, internet, weights or API key needed.
+
+
+### Local browser app
+
+```sh
+python3 web_app.py
+```
+
+Open **http://127.0.0.1:8765/** (Windows: `py -3 web_app.py`). Pick a measured cloud example, choose the estimate-only example, or import your own validated planner JSON request (up to 1,000,000 bytes). User bundles use the same request schema and validation as the CLI; see the example files and input contract below. Change the hardware/workload or the budget and evaluate again. Export the decision, its reason, and profile provenance as JSON. Use `--port 8766` if the default port is busy.
+
+The app runs the same Python engine as the CLI; it does not run a model or collect new measurements. The bundled examples measure specific cloud Linux configurations, not your laptop. A different CPU, runtime or context does not inherit those measurements. Uploads are handled in memory on loopback; the app has no telemetry, filesystem persistence, or external requests. Run it only on a trusted local account, not as a public service. Ctrl+C stops it.
+
+### CLI
 
 ```sh
 python3 planner.py examples/qwen-cpu-estimate.json
@@ -65,3 +78,7 @@ See [Qwen same-file CPU evidence](evidence/README.md#same-gguf-two-context-setti
 for a controlled 512-versus-4,096 context measurement. It checks the same
 model, prompt and CPU settings against both contexts and keeps the original
 TinyStories smoke test separate.
+
+### Browser smoke check (optional)
+
+The application has no Playwright dependency. To repeat the Chromium-only check, install Playwright in a separate test environment, run `python -m playwright install chromium`, then `python checks/browser_check.py`. Set `CHROMIUM_EXECUTABLE_PATH` to use a locally installed Chromium instead. The check boots a temporary loopback app, exercises an imported bundle and measures viewport overflow; it does not benchmark a model.

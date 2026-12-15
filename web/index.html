@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Laptop LLM Budget Planner</title>
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<main>
+<header>
+<p class="eyebrow">LOCAL WORKBENCH · CPU ONLY</p>
+<h1>Laptop LLM Budget Planner</h1>
+<p>Check a memory and first-token latency budget against an exact measured workload. This app does not run a model, detect your hardware, or benchmark your laptop.</p>
+</header>
+<section class="panel" aria-labelledby="sources-heading">
+<h2 id="sources-heading">1. Choose your evidence</h2>
+<p>Import a validated planner JSON bundle from your own run, or inspect the bundled Linux cloud measurements. Data stays in this browser and the local Python process; no files are saved by the app.</p>
+<label for="bundle">Profile bundle (.json, up to 1 MB)</label>
+<input id="bundle" type="file" accept=".json,application/json">
+<div class="buttons">
+<button type="button" data-example="qwen-512">Cloud Qwen · 512 context</button>
+<button type="button" data-example="qwen-4096">Cloud Qwen · 4,096 context</button>
+<button type="button" data-example="estimate">Estimate-only example</button>
+</div>
+<p id="source" class="muted" role="status">No bundle loaded.</p>
+</section>
+<form id="planner" class="panel" hidden>
+<h2>2. Set workload and budget</h2>
+<p>Editing the workload may leave no exact measurement. Changing only your budget reuses the existing measurements for that workload.</p>
+<details>
+<summary>Hardware, runner and workload settings</summary>
+<div id="workload" class="fields"></div>
+</details>
+<div id="budget" class="fields"></div>
+<button type="submit" class="primary">Evaluate budget</button>
+</form>
+<div id="error" role="alert" hidden></div>
+<section id="result" class="panel" aria-labelledby="result-heading" aria-live="polite" hidden>
+<p class="eyebrow">BUDGET DECISION</p>
+<h2 id="result-heading"></h2>
+<p id="reason"></p>
+<dl id="metrics" class="metrics"></dl>
+<p id="provenance"></p>
+<p class="muted">The dense KV estimate is not total model RAM. Observations apply only to the stated CPU, runner, model artifact and workload. An uploaded “measured” label is supplied by the source, not independently authenticated.</p>
+<button id="download" type="button">Download JSON report</button>
+</section>
+</main>
+</body>
+</html>
