@@ -37,3 +37,34 @@ class ContextEvidenceTests(unittest.TestCase):
         raw['samples'][0]['prompt_tokens'] += 1
         with self.assertRaisesRegex(ValueError, 'different token counts'):
             summarize(raw)
+
+    def test_rejects_changed_protocol_metadata(self):
+        changes = {
+            'fixed_flags_except_context': ['-ngl', '1'],
+            'generation': {**self.inputs['generation'], 'cache_prompt': True},
+            'runner_banner': 'unexpected build',
+            'runner_release_sha256': '0' * 64,
+            'readiness_deadline_seconds': 10,
+        }
+        for key, value in changes.items():
+            with self.subTest(key=key):
+                raw = copy.deepcopy(self.inputs)
+                raw[key] = value
+                with self.assertRaisesRegex(ValueError, 'protocol|runner'):
+                    summarize(raw)
+
+    def test_rejects_invalid_metrics_even_if_ranges_overlap(self):
+        for field, value in [('peak_rss_bytes', -1), ('ttft_ms', -1), ('ttft_ms', True)]:
+            with self.subTest(field=field, value=value):
+                raw = copy.deepcopy(self.inputs)
+                for row in raw['samples']:
+                    row['peak_rss_bytes'] = 800 * 1024**2
+                raw['samples'][0][field] = value
+                with self.assertRaisesRegex(ValueError, field):
+                    summarize(raw)
+
+    def test_invalid_model_file_size_is_rejected(self):
+        raw = copy.deepcopy(self.inputs)
+        raw['model_file_bytes'] = -1
+        with self.assertRaisesRegex(ValueError, 'model_file_bytes'):
+            summarize(raw)

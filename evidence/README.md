@@ -76,6 +76,11 @@ python3 evidence/run_qwen_context.py /path/to/llama-server /path/to/model.gguf l
 python3 evidence/summarize_qwen_context.py local-qwen-results
 ```
 
+The summary checks recorded build/archive identifiers, fixed flags, generation
+settings, readiness deadline, and numeric metrics before deriving a result.
+These checks establish consistency with the declared study protocol; they do
+not authenticate the recorded measurements or independently verify the archive.
+
 The summary refuses to claim different memory fit if there is no whole-MiB
 boundary between the observed ranges at which the weights alone would fit.
 Use the emitted request files with `python3 planner.py REQUEST.json` when a
