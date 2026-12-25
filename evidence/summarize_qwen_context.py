@@ -92,6 +92,12 @@ if __name__ == '__main__':
     root = Path(sys.argv[1])
     raw = json.loads((root / 'qwen-context-runs.json').read_text())
     report, requests = summarize(raw)
+    # These two files are derived outputs, not the raw measurement record.
+    # A successful no-separation rerun must not leave earlier requests available.
+    for ctx in CONTEXTS:
+        path = root / f'qwen-context-request-{ctx}.json'
+        if ctx in requests:
+            path.write_text(json.dumps(requests[ctx], indent=2)+'\n')
+        else:
+            path.unlink(missing_ok=True)
     (root / 'qwen-context-report.json').write_text(json.dumps(report, indent=2)+'\n')
-    for ctx, row in requests.items():
-        (root / f'qwen-context-request-{ctx}.json').write_text(json.dumps(row, indent=2)+'\n')

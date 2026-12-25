@@ -84,7 +84,12 @@ not authenticate the recorded measurements or independently verify the archive.
 The summary refuses to claim different memory fit if there is no whole-MiB
 boundary between the observed ranges at which the weights alone would fit.
 Use the emitted request files with `python3 planner.py REQUEST.json` when a
-separating range exists. New runs are automatically identified by their host
+separating range exists. A successful rerun replaces the derived report and
+request files; if no separating range exists it removes the two obsolete
+request files. The raw measurement file and unrelated files are not changed.
+Archive a previous result directory if you want to keep its derived outputs.
+A failed summary is not a new result: check the command's exit status before
+using any files left from an earlier run. New runs are automatically identified by their host
 and should not be expected to reproduce the same resource measurements.
 
 ### Observed result on this cloud VM
