@@ -7,8 +7,11 @@ import statistics
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from planner import evaluate, percentile95
-from run_qwen_context import CONTEXTS, REV, SHA
+from planner import evaluate, number, percentile95
+from run_qwen_context import (
+    CONTEXTS, FIXED_FLAGS, GEN, READINESS_SECONDS, REV, RUNNER_ARCHIVE_SHA,
+    RUNNER_BUILD, SHA,
+)
 
 MIB = 1024**2
 
@@ -16,6 +19,16 @@ MIB = 1024**2
 def summarize(raw):
     if raw['model_revision'] != REV or raw['model_sha256'] != SHA:
         raise ValueError('unexpected model provenance')
+    banner = raw.get('runner_banner')
+    if (not isinstance(banner, str) or RUNNER_BUILD not in banner
+            or raw.get('runner_release_sha256') != RUNNER_ARCHIVE_SHA):
+        raise ValueError('unexpected runner provenance')
+    # Do not label altered runtime or generation settings as the pinned study.
+    if (raw.get('fixed_flags_except_context') != FIXED_FLAGS
+            or json.dumps(raw.get('generation'), sort_keys=True) != json.dumps(GEN, sort_keys=True)
+            or raw.get('readiness_deadline_seconds') != READINESS_SECONDS):
+        raise ValueError('unexpected experiment protocol')
+    number(raw['model_file_bytes'], 'model_file_bytes')
     rows = raw['samples']
     if len(rows) != 40 or any('failure' in row for row in rows):
         raise ValueError('expected 40 successful runs')
@@ -25,6 +38,10 @@ def summarize(raw):
         raise ValueError('invalid or missing paired trial')
     if {r['prompt_tokens'] for r in rows} != {17} or {r['output_tokens'] for r in rows} != {16}:
         raise ValueError('different token counts')
+    # Validate every metric even when no separating budget can be computed.
+    for row in rows:
+        number(row['peak_rss_bytes'], 'peak_rss_bytes')
+        number(row['ttft_ms'], 'ttft_ms', lower=0)
     grouped = {c: [{k: r[k] for k in ('peak_rss_bytes', 'ttft_ms')} for r in rows
                    if r['context_tokens'] == c] for c in CONTEXTS}
     stats = {}
@@ -75,6 +92,12 @@ if __name__ == '__main__':
     root = Path(sys.argv[1])
     raw = json.loads((root / 'qwen-context-runs.json').read_text())
     report, requests = summarize(raw)
+    # These two files are derived outputs, not the raw measurement record.
+    # A successful no-separation rerun must not leave earlier requests available.
+    for ctx in CONTEXTS:
+        path = root / f'qwen-context-request-{ctx}.json'
+        if ctx in requests:
+            path.write_text(json.dumps(requests[ctx], indent=2)+'\n')
+        else:
+            path.unlink(missing_ok=True)
     (root / 'qwen-context-report.json').write_text(json.dumps(report, indent=2)+'\n')
-    for ctx, row in requests.items():
-        (root / f'qwen-context-request-{ctx}.json').write_text(json.dumps(row, indent=2)+'\n')
