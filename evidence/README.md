@@ -78,6 +78,8 @@ python3 evidence/summarize_qwen_context.py local-qwen-results
 
 The summary checks recorded build/archive identifiers, fixed flags, generation
 settings, readiness deadline, and numeric metrics before deriving a result.
+Duplicate JSON fields and non-finite JSON constants are rejected before any
+derived output is written, rather than silently accepting the last value.
 These checks establish consistency with the declared study protocol; they do
 not authenticate the recorded measurements or independently verify the archive.
 
