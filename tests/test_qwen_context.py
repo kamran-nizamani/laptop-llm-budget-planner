@@ -68,6 +68,44 @@ class ContextEvidenceTests(unittest.TestCase):
             self.assertEqual(third.returncode, 0, third.stderr)
             self.assertTrue(all(p.is_file() for p in requests))
 
+    def test_cli_rejects_duplicate_evidence_fields_before_writing(self):
+        command = [sys.executable, '-B',
+                   str(ROOT / 'evidence/summarize_qwen_context.py')]
+        raw = json.dumps(self.inputs)
+        # The original parser silently kept the final (valid) value, hiding
+        # contradictory metadata or an altered measurement.
+        conflicts = (
+            raw.replace('"model_revision":', '"model_revision": "wrong", "model_revision":', 1),
+            raw.replace('"peak_rss_bytes":', '"peak_rss_bytes": -1, "peak_rss_bytes":', 1),
+            raw.replace('"generation":', '"generation": {}, "generation":', 1),
+        )
+        for index, evidence in enumerate(conflicts):
+            self.assertNotEqual(evidence, raw)
+            with self.subTest(case=index), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                (root / 'qwen-context-runs.json').write_text(evidence)
+                result = subprocess.run(command + [str(root)], capture_output=True,
+                                        text=True, timeout=5)
+                self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                self.assertIn('duplicate JSON field', result.stderr)
+                self.assertNotIn('Traceback', result.stderr)
+                self.assertEqual(sorted(p.name for p in root.iterdir()),
+                                 ['qwen-context-runs.json'])
+
+    def test_cli_rejects_nonfinite_extra_metadata(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            inputs = root / 'qwen-context-runs.json'
+            inputs.write_text(json.dumps({**self.inputs, 'extra': float('nan')}))
+            existing = root / 'qwen-context-report.json'
+            existing.write_text('old report')
+            command = [sys.executable, '-B',
+                       str(ROOT / 'evidence/summarize_qwen_context.py'), str(root)]
+            result = subprocess.run(command, capture_output=True, text=True, timeout=5)
+            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            self.assertIn('non-finite number', result.stderr)
+            self.assertEqual(existing.read_text(), 'old report')
+
     def test_rejects_confound(self):
         raw = copy.deepcopy(self.inputs)
         raw['samples'][0]['prompt_tokens'] += 1
