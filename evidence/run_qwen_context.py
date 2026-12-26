@@ -16,6 +16,7 @@ CONTEXTS = (512, 4096)
 RUNNER_BUILD = 'build 13170, commit b03a763b5'
 RUNNER_ARCHIVE_SHA = 'f178de154e1cdaea2903ed1f23b76547f534969e7aae31f49a11543432fb58a6'
 READINESS_SECONDS = 30
+SCOPE = 'Linux cloud CPU only; fresh process, not guaranteed disk-cold'
 CONTEXT_FLAG = FLAGS.index('-c')
 FIXED_FLAGS = FLAGS[:CONTEXT_FLAG] + FLAGS[CONTEXT_FLAG + 2:]
 
@@ -53,7 +54,7 @@ def main():
             print(json.dumps(row), flush=True)
     cpu = re.search(r'^model name\s*:\s*(.+)$', Path('/proc/cpuinfo').read_text(), re.M)[1]
     result = {
-        'scope': 'Linux cloud CPU only; fresh process, not guaranteed disk-cold',
+        'scope': SCOPE,
         'runner_banner': banner,
         'runner_release_sha256': RUNNER_ARCHIVE_SHA,
         'cpu': f'{cpu}; {len(os.sched_getaffinity(0))} logical CPUs in affinity; cloud VM',

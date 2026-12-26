@@ -7,16 +7,26 @@ import statistics
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from planner import evaluate, no_nonfinite, number, percentile95, unique_fields
+from planner import as_object, evaluate, label, no_nonfinite, number, percentile95, unique_fields
 from run_qwen_context import (
     CONTEXTS, FIXED_FLAGS, GEN, READINESS_SECONDS, REV, RUNNER_ARCHIVE_SHA,
-    RUNNER_BUILD, SHA,
+    RUNNER_BUILD, SCOPE, SHA,
 )
 
 MIB = 1024**2
 
 
 def summarize(raw):
+    as_object(raw, {'scope', 'runner_banner', 'runner_release_sha256', 'cpu', 'os',
+                    'model_revision', 'model_sha256', 'model_file_bytes',
+                    'fixed_flags_except_context', 'generation', 'readiness_deadline_seconds',
+                    'samples'}, 'evidence')
+    if raw['scope'] != SCOPE:
+        raise ValueError('unexpected study scope')
+    label(raw['cpu'], 'cpu')
+    label(raw['os'], 'os')
+    number(raw['readiness_deadline_seconds'], 'protocol readiness_deadline_seconds',
+           lower=READINESS_SECONDS, upper=READINESS_SECONDS)
     if raw['model_revision'] != REV or raw['model_sha256'] != SHA:
         raise ValueError('unexpected model provenance')
     banner = raw.get('runner_banner')
@@ -30,8 +40,16 @@ def summarize(raw):
         raise ValueError('unexpected experiment protocol')
     number(raw['model_file_bytes'], 'model_file_bytes')
     rows = raw['samples']
-    if len(rows) != 40 or any('failure' in row for row in rows):
+    if (not isinstance(rows, list) or len(rows) != 40
+            or any(isinstance(row, dict) and 'failure' in row for row in rows)):
         raise ValueError('expected 40 successful runs')
+    for row in rows:
+        as_object(row, {'pair', 'context_tokens', 'peak_rss_bytes', 'ttft_ms',
+                        'prompt_tokens', 'output_tokens'}, 'trial')
+        number(row['pair'], 'pair', upper=20)
+        number(row['context_tokens'], 'context_tokens', upper=max(CONTEXTS))
+        number(row['prompt_tokens'], 'prompt_tokens', lower=0)
+        number(row['output_tokens'], 'output_tokens', lower=0)
     expected_order = [(pair, c) for pair in range(1, 21)
                       for c in (CONTEXTS if pair % 2 else CONTEXTS[::-1])]
     if [(r['pair'], r['context_tokens']) for r in rows] != expected_order:

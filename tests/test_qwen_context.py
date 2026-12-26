@@ -137,6 +137,40 @@ class ContextEvidenceTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, field):
                     summarize(raw)
 
+    def test_scope_and_hardware_metadata_validated_even_without_separation(self):
+        for field, value in [('scope', 'GPU production benchmark'), ('cpu', ''), ('os', None),
+                             ('readiness_deadline_seconds', 30.0)]:
+            with self.subTest(field=field):
+                raw = copy.deepcopy(self.inputs)
+                for row in raw['samples']:
+                    row['peak_rss_bytes'] = 800 * 1024**2
+                raw[field] = value
+                with self.assertRaisesRegex(ValueError, 'scope|cpu|os|readiness_deadline_seconds'):
+                    summarize(raw)
+
+    def test_trial_identity_requires_integer_record_fields(self):
+        for field, value in [('pair', True), ('context_tokens', 512.0),
+                             ('prompt_tokens', 17.0), ('output_tokens', 16.0)]:
+            with self.subTest(field=field):
+                raw = copy.deepcopy(self.inputs)
+                raw['samples'][0][field] = value
+                with self.assertRaisesRegex(ValueError, field):
+                    summarize(raw)
+
+    def test_cli_rejects_missing_evidence_fields_without_traceback(self):
+        raw = copy.deepcopy(self.inputs)
+        del raw['scope']
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'qwen-context-runs.json').write_text(json.dumps(raw))
+            result = subprocess.run([sys.executable, '-B',
+                str(ROOT / 'evidence/summarize_qwen_context.py'), str(root)],
+                capture_output=True, text=True, timeout=5)
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn('scope', result.stderr)
+            self.assertNotIn('Traceback', result.stderr)
+            self.assertEqual([p.name for p in root.iterdir()], ['qwen-context-runs.json'])
+
     def test_invalid_model_file_size_is_rejected(self):
         raw = copy.deepcopy(self.inputs)
         raw['model_file_bytes'] = -1

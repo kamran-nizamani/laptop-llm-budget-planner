@@ -104,3 +104,5 @@ and should not be expected to reproduce the same resource measurements.
 The same 378.33 MiB weight file would pass a file-size check at the illustrative 907 MiB process budget. The planner passed the 512-token profile and rejected the 4,096-token profile on measured RSS alone. Both completed 20/20 runs. This threshold was chosen after measuring as a demonstration, not as a held-out prediction.
 
 The first 40-run pilot (retained in `qwen-context-pilot.json`) had one server-readiness timeout at 4,096 with the original polling limit. The result above uses a new 40-run series with a 30-second readiness deadline for both contexts; the pilot was not pooled into its statistics. Startup timing still starts at process launch.
+
+The Qwen replay requires the runner's exact record shape, study scope, integer trial identities and token counts, and nonblank CPU/OS labels even when samples overlap. Validation does not independently authenticate the measurement source.
