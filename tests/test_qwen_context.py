@@ -171,6 +171,44 @@ class ContextEvidenceTests(unittest.TestCase):
             self.assertNotIn('Traceback', result.stderr)
             self.assertEqual([p.name for p in root.iterdir()], ['qwen-context-runs.json'])
 
+    def test_cli_bounds_raw_evidence_before_deriving_outputs(self):
+        command = [sys.executable, '-B',
+                   str(ROOT / 'evidence/summarize_qwen_context.py')]
+        data = json.dumps(self.inputs).encode('utf-8')
+        limit = 1_000_000
+        for size, status in ((limit, 0), (limit + 1, 2)):
+            with self.subTest(size=size), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                path = root / 'qwen-context-runs.json'
+                path.write_bytes(data + b' ' * (size - len(data)))
+                old = root / 'qwen-context-report.json'
+                old.write_text('previous report')
+                result = subprocess.run(command + [str(root)], capture_output=True,
+                                        text=True, timeout=5)
+                self.assertEqual(result.returncode, status, result.stderr)
+                if status == 2:
+                    self.assertIn('1000000 bytes', result.stderr)
+                    self.assertEqual(old.read_text(), 'previous report')
+                    self.assertEqual(len(list(root.iterdir())), 2)
+                else:
+                    self.assertEqual(json.loads(old.read_text()), json.loads(
+                        (ROOT / 'evidence/qwen-context-report.json').read_text()))
+
+    def test_cli_rejects_missing_and_extra_arguments(self):
+        command = [sys.executable, '-B',
+                   str(ROOT / 'evidence/summarize_qwen_context.py')]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'qwen-context-runs.json').write_text(json.dumps(self.inputs))
+            for args in ([], [str(root), 'unexpected']):
+                with self.subTest(args=args):
+                    result = subprocess.run(command + args, capture_output=True,
+                                            text=True, timeout=5)
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertNotIn('Traceback', result.stderr)
+                    self.assertIn('usage:', result.stderr)
+                    self.assertEqual(len(list(root.iterdir())), 1)
+
     def test_invalid_model_file_size_is_rejected(self):
         raw = copy.deepcopy(self.inputs)
         raw['model_file_bytes'] = -1
