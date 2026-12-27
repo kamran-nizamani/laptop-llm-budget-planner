@@ -1,4 +1,5 @@
 """Build two planner requests from the fixed-length Qwen study."""
+import argparse
 import hashlib
 import json
 import math
@@ -7,7 +8,8 @@ import statistics
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from planner import as_object, evaluate, label, no_nonfinite, number, percentile95, unique_fields
+from planner import (MAX_INPUT_BYTES, as_object, evaluate, label, no_nonfinite,
+                     number, percentile95, unique_fields)
 from run_qwen_context import (
     CONTEXTS, FIXED_FLAGS, GEN, READINESS_SECONDS, REV, RUNNER_ARCHIVE_SHA,
     RUNNER_BUILD, SCOPE, SHA,
@@ -107,9 +109,15 @@ def summarize(raw):
 
 
 if __name__ == '__main__':
-    root = Path(sys.argv[1])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('results_dir', type=Path, help='directory containing qwen-context-runs.json')
+    root = parser.parse_args().results_dir
     try:
-        raw = json.loads((root / 'qwen-context-runs.json').read_text(encoding='utf-8'),
+        with (root / 'qwen-context-runs.json').open('rb') as stream:
+            data = stream.read(MAX_INPUT_BYTES + 1)
+        if len(data) > MAX_INPUT_BYTES:
+            raise ValueError(f'JSON exceeds maximum of {MAX_INPUT_BYTES} bytes')
+        raw = json.loads(data.decode('utf-8'),
                          object_pairs_hook=unique_fields, parse_constant=no_nonfinite)
         report, requests = summarize(raw)
     except (ValueError, OSError, RecursionError) as exc:
