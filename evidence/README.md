@@ -83,7 +83,13 @@ derived output is written, rather than silently accepting the last value.
 The CLI requires exactly one results directory and accepts a raw JSON file
 of at most 1,000,000 bytes (including whitespace), matching the planner's
 input bound. Invalid arguments or oversized evidence exit with code 2
-without modifying prior derived outputs.
+without modifying prior derived outputs. Before modifying any derived file,
+the CLI checks all three output paths and rejects symbolic links (including
+dangling links), multiply linked files and nonregular entries with exit 2.
+This prevents an accidentally aliased report or request from overwriting the
+raw measurement or another linked file. Use an ordinary, exclusively managed
+results directory; this preflight is not a filesystem transaction and does not
+protect against concurrent path changes or late I/O failures.
 These checks establish consistency with the declared study protocol; they do
 not authenticate the recorded measurements or independently verify the archive.
 
