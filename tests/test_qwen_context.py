@@ -209,6 +209,43 @@ class ContextEvidenceTests(unittest.TestCase):
                     self.assertIn('usage:', result.stderr)
                     self.assertEqual(len(list(root.iterdir())), 1)
 
+    def test_cli_rejects_unsafe_output_paths_before_modifying_any_output(self):
+        command = [sys.executable, '-B',
+                   str(ROOT / 'evidence/summarize_qwen_context.py')]
+        for kind in ('symlink', 'hardlink', 'directory'):
+            for separating in (True, False):
+                with self.subTest(kind=kind, separating=separating), tempfile.TemporaryDirectory() as directory:
+                    root = Path(directory)
+                    raw = copy.deepcopy(self.inputs)
+                    if not separating:
+                        for row in raw['samples']:
+                            row['peak_rss_bytes'] = 800 * 1024**2
+                    inputs = root / 'qwen-context-runs.json'
+                    inputs.write_text(json.dumps(raw))
+                    input_bytes = inputs.read_bytes()
+                    old = root / 'qwen-context-request-512.json'
+                    old.write_text('previous request')
+                    absent = root / 'qwen-context-request-4096.json'
+                    output = root / 'qwen-context-report.json'
+                    if kind == 'symlink':
+                        try:
+                            output.symlink_to(inputs)
+                        except (OSError, NotImplementedError):
+                            self.skipTest('symbolic links unavailable')
+                    elif kind == 'hardlink':
+                        output.hardlink_to(inputs)
+                    else:
+                        output.mkdir()
+                    result = subprocess.run(command + [str(root)], capture_output=True,
+                                            text=True, timeout=5)
+                    self.assertEqual(inputs.read_bytes(), input_bytes)
+                    self.assertEqual(old.read_text(), 'previous request')
+                    self.assertFalse(absent.exists())
+                    self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                    self.assertIn('unsafe output path', result.stderr)
+                    self.assertIn(output.name, result.stderr)
+                    self.assertNotIn('Traceback', result.stderr)
+
     def test_invalid_model_file_size_is_rejected(self):
         raw = copy.deepcopy(self.inputs)
         raw['model_file_bytes'] = -1
