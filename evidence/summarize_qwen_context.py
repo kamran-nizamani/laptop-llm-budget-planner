@@ -5,6 +5,7 @@ import json
 import math
 from pathlib import Path
 import statistics
+import stat
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -108,6 +109,17 @@ def summarize(raw):
              'planner_reports': decisions}, requests)
 
 
+def validate_output_paths(paths):
+    """Reject aliases and nonregular entries before touching any derived output."""
+    for path in paths:
+        try:
+            metadata = path.lstat()
+        except FileNotFoundError:
+            continue
+        if not stat.S_ISREG(metadata.st_mode) or metadata.st_nlink != 1:
+            raise ValueError(f'unsafe output path: {path.name} must be a regular file with no other hard links')
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('results_dir', type=Path, help='directory containing qwen-context-runs.json')
@@ -125,10 +137,16 @@ if __name__ == '__main__':
         raise SystemExit(2)
     # These two files are derived outputs, not the raw measurement record.
     # A successful no-separation rerun must not leave earlier requests available.
-    for ctx in CONTEXTS:
-        path = root / f'qwen-context-request-{ctx}.json'
-        if ctx in requests:
-            path.write_text(json.dumps(requests[ctx], indent=2)+'\n')
-        else:
-            path.unlink(missing_ok=True)
-    (root / 'qwen-context-report.json').write_text(json.dumps(report, indent=2)+'\n')
+    request_paths = {ctx: root / f'qwen-context-request-{ctx}.json' for ctx in CONTEXTS}
+    report_path = root / 'qwen-context-report.json'
+    try:
+        validate_output_paths([*request_paths.values(), report_path])
+        for ctx, path in request_paths.items():
+            if ctx in requests:
+                path.write_text(json.dumps(requests[ctx], indent=2)+'\n')
+            else:
+                path.unlink(missing_ok=True)
+        report_path.write_text(json.dumps(report, indent=2)+'\n')
+    except (ValueError, OSError) as exc:
+        print(f'Cannot write derived outputs: {exc}', file=sys.stderr)
+        raise SystemExit(2)
