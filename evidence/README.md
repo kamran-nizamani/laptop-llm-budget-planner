@@ -94,7 +94,7 @@ These checks establish consistency with the declared study protocol; they do
 not authenticate the recorded measurements or independently verify the archive.
 
 The summary refuses to claim different memory fit if there is no whole-MiB
-boundary between the observed ranges at which the weights alone would fit.
+boundary strictly between the observed ranges, above weight-file size, and within the planner's supported RAM budget. The replay first derives the exact whole-MiB interval, then selects the floored midpoint clamped to it; rounding cannot hide a feasible narrow gap. The original recorded comparison still uses 907 MiB.
 Use the emitted request files with `python3 planner.py REQUEST.json` when a
 separating range exists. A successful rerun replaces the derived report and
 request files; if no separating range exists it removes the two obsolete
