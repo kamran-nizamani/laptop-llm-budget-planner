@@ -2,14 +2,13 @@
 import argparse
 import hashlib
 import json
-import math
 from pathlib import Path
 import statistics
 import stat
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from planner import (MAX_INPUT_BYTES, as_object, evaluate, label, no_nonfinite,
+from planner import (MAX_INPUT_BYTES, MAX_RAM_MIB, as_object, evaluate, label, no_nonfinite,
                      number, percentile95, unique_fields)
 from run_qwen_context import (
     CONTEXTS, FIXED_FLAGS, GEN, READINESS_SECONDS, REV, RUNNER_ARCHIVE_SHA,
@@ -94,8 +93,13 @@ def summarize(raw):
     low, high = (stats[c] for c in CONTEXTS)
     left = max(low['max_peak_rss_bytes'], raw['model_file_bytes'])
     right = high['min_peak_rss_bytes']
-    budget = math.floor((left + right) / (2 * MIB))
-    if left < budget * MIB < right:
+    # Find the entire admissible integer interval first. Flooring a midpoint
+    # alone can miss a real boundary in a narrow gap. Preserve the original
+    # midpoint when admissible, otherwise clamp to the closest feasible value.
+    minimum = left // MIB + 1
+    maximum = min((right - 1) // MIB, MAX_RAM_MIB)
+    if minimum <= maximum:
+        budget = max(minimum, min((left + right) // (2 * MIB), maximum))
         requests = write_requests(budget)
         decisions = {str(c): evaluate(req) for c, req in requests.items()}
         if [decisions[str(c)]['decision'] for c in CONTEXTS] != ['within_observed_budget', 'over_budget']:
