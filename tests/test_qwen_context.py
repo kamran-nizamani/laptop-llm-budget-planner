@@ -251,3 +251,44 @@ class ContextEvidenceTests(unittest.TestCase):
         raw['model_file_bytes'] = -1
         with self.assertRaisesRegex(ValueError, 'model_file_bytes'):
             summarize(raw)
+
+    def test_cli_finds_narrow_whole_mib_separating_boundary(self):
+        mib = 1 << 20
+        # All synthetic cases preserve the fixed protocol. A midpoint rounded
+        # down can lie outside the open interval even when a whole MiB fits.
+        for left, right, expected in (
+            (800*mib - 100*1024, 800*mib + 10*1024, 800),
+            (800*mib - 2, 800*mib + 1, 800),
+            (800*mib, 800*mib + 1, None),  # strict lower boundary
+            (800*mib - 1, 800*mib, None),  # strict upper boundary
+            (800*mib + 1, 801*mib - 1, None),
+            (1048576*mib - 1, 1048578*mib, 1048576),  # planner cap
+            (1048576*mib - 1, 1048586*mib, 1048576),
+            (1048576*mib, 1048578*mib, None),
+        ):
+            with self.subTest(left=left, right=right), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                raw = copy.deepcopy(self.inputs)
+                for row in raw['samples']:
+                    row['peak_rss_bytes'] = left if row['context_tokens'] == 512 else right
+                inputs = root / 'qwen-context-runs.json'
+                inputs.write_text(json.dumps(raw))
+                previous = [root / f'qwen-context-request-{c}.json' for c in (512, 4096)]
+                for path in previous:
+                    path.write_text('stale request')
+                result = subprocess.run([sys.executable, '-B',
+                    str(ROOT / 'evidence/summarize_qwen_context.py'), str(root)],
+                    capture_output=True, text=True, timeout=5)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                report = json.loads((root / 'qwen-context-report.json').read_text())
+                self.assertEqual(report['illustrative_process_budget_mib'], expected)
+                if expected is None:
+                    self.assertTrue(all(not p.exists() for p in previous))
+                    self.assertIsNone(report['planner_reports'])
+                else:
+                    self.assertTrue(left < expected*mib < right)
+                    self.assertEqual([report['planner_reports'][str(c)]['decision'] for c in (512,4096)],
+                                     ['within_observed_budget','over_budget'])
+                    for path in previous:
+                        self.assertEqual(json.loads(path.read_text())['budget']['ram_mib'], expected)
+                self.assertEqual(json.loads(inputs.read_text()), raw)
