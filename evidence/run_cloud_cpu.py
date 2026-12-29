@@ -76,15 +76,31 @@ def trial(server, model, debug, flags=None, expected_context=None, readiness_sec
                         payload = line[6:].strip()
                         if payload == b'[DONE]':
                             break
-                        event = json.loads(payload)
-                        if first is None and event.get('tokens') and not event.get('stop'):
-                            first = time.perf_counter_ns()
-                        if event.get('stop'):
+                        try:
+                            event = json.loads(payload)
+                        except (ValueError, RecursionError) as exc:
+                            raise RuntimeError('Invalid completion JSON') from exc
+                        if not isinstance(event, dict) or type(event.get('stop')) is not bool:
+                            raise RuntimeError('Invalid completion event')
+                        if event['stop']:
                             final = event
+                        else:
+                            tokens = event.get('tokens')
+                            if not isinstance(tokens, list) or any(
+                                    type(token) is not int or token < 0 for token in tokens):
+                                raise RuntimeError('Invalid streamed token IDs')
+                            if first is None and tokens:
+                                first = time.perf_counter_ns()
                     if first is None or final is None:
                         raise RuntimeError('No streamed tokens or final completion event')
-                    if (final.get('truncated') or final['tokens_predicted'] != GEN['n_predict']
-                            or (final['timings']['cache_n'] != 0 or final['timings']['prompt_n'] != final['tokens_evaluated'])):
+                    timings = final.get('timings')
+                    predicted, evaluated = final.get('tokens_predicted'), final.get('tokens_evaluated')
+                    if (final.get('truncated') is not False
+                            or type(predicted) is not int or predicted != GEN['n_predict']
+                            or type(evaluated) is not int or evaluated <= 0
+                            or not isinstance(timings, dict)
+                            or type(timings.get('cache_n')) is not int or timings['cache_n'] != 0
+                            or type(timings.get('prompt_n')) is not int or timings['prompt_n'] != evaluated):
                         raise RuntimeError('Unexpected completion counts, cached prompt, or truncation')
                 finally:
                     conn.close()
