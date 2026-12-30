@@ -126,7 +126,12 @@ Final events must explicitly report no truncation, the requested integer
 generation count, a positive integer prompt count and matching uncached
 prompt timing counters. Invalid JSON or malformed fields become a controlled
 failed trial rather than an accepted measurement or an uncaught JSON/shape
-exception. The offline test uses a synthetic HTTP/SSE subprocess on loopback
-and the real trial entry point; it does not run a model or authenticate the
-server's counters. The expected field types match the pinned llama.cpp
+exception. The runner also rejects duplicate fields at any JSON nesting level,
+non-finite JSON constants, a terminal event before the first streamed token,
+and any additional completion record after the terminal event. A final
+record followed by native EOF or the optional `[DONE]` marker is accepted.
+These checks enforce record structure and ordering, not the truth of the
+server-reported counters. The offline test uses a synthetic HTTP/SSE
+subprocess on loopback and the real trial entry point; it does not run a model
+or authenticate the server's counters. The expected field types match the pinned llama.cpp
 [native completion serializer](https://github.com/ggml-org/llama.cpp/blob/b03a763b5/tools/server/server-task.cpp).
