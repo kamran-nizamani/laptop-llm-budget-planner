@@ -11,8 +11,12 @@ import re
 import secrets
 import socket
 import subprocess
+import sys
 import tempfile
 import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from planner import no_nonfinite, unique_fields
 
 PROMPT = 'Once upon a time in a small village, there was a curious child named Sam.'
 GEN = {'prompt': PROMPT, 'n_predict': 16, 'stream': True, 'return_tokens': True,
@@ -77,12 +81,17 @@ def trial(server, model, debug, flags=None, expected_context=None, readiness_sec
                         if payload == b'[DONE]':
                             break
                         try:
-                            event = json.loads(payload)
+                            event = json.loads(payload.decode('utf-8'), object_pairs_hook=unique_fields,
+                                               parse_constant=no_nonfinite)
                         except (ValueError, RecursionError) as exc:
                             raise RuntimeError('Invalid completion JSON') from exc
                         if not isinstance(event, dict) or type(event.get('stop')) is not bool:
                             raise RuntimeError('Invalid completion event')
+                        if final is not None:
+                            raise RuntimeError('Completion event received after final record')
                         if event['stop']:
+                            if first is None:
+                                raise RuntimeError('Final record received before a streamed token')
                             final = event
                         else:
                             tokens = event.get('tokens')
