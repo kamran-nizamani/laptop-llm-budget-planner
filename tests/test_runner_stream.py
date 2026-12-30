@@ -41,7 +41,7 @@ FINAL = {'stop': True, 'truncated': False, 'tokens_predicted': 16,
 
 @unittest.skipUnless(sys.platform.startswith('linux'), 'Linux VmHWM runner only')
 class RunnerStream(unittest.TestCase):
-    def run_trial(self, events):
+    def run_trial(self, events, done=True):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             server = root / 'server'
@@ -50,7 +50,7 @@ class RunnerStream(unittest.TestCase):
             model = root / 'synthetic-sse.txt'
             lines = [e if isinstance(e, str) else json.dumps(e) for e in events]
             model.write_text(''.join('data: ' + line + '\n\n' for line in lines)
-                             + 'data: [DONE]\n\n')
+                             + ('data: [DONE]\n\n' if done else ''))
             return trial(server, model, root / 'debug.log', readiness_seconds=3)
 
     def test_valid_stream(self):
@@ -74,6 +74,27 @@ class RunnerStream(unittest.TestCase):
             [{'tokens': [True], 'stop': False}, FINAL],
             [FIRST, {'stop': True}], [FIRST, {**FINAL, 'timings': []}],
             [FIRST, {**FINAL, 'tokens_evaluated': 0}], *([FIRST, event] for event in wrong_counts),
+        ):
+            with self.subTest(events=events):
+                with self.assertRaises(RuntimeError):
+                    self.run_trial(events)
+
+    def test_valid_native_eof_without_done_marker(self):
+        metrics, prompt = self.run_trial([FIRST, FINAL], done=False)
+        self.assertEqual(prompt, 17)
+        self.assertGreater(metrics['peak_rss_bytes'], 0)
+
+    def test_ambiguous_json_and_out_of_order_events_fail(self):
+        final = json.dumps(FINAL)
+        duplicate_count = final.replace('"tokens_predicted": 16',
+                                        '"tokens_predicted": 15, "tokens_predicted": 16')
+        duplicate_nested = final.replace('"cache_n": 0', '"cache_n": 1, "cache_n": 0')
+        nonfinite = final[:-1] + ', "unused": NaN}'
+        duplicate_marker = '{"stop": true, "stop": false, "tokens": [123]}'
+        for events in (
+            [FIRST, duplicate_count], [FIRST, duplicate_nested], [FIRST, nonfinite],
+            [duplicate_marker, FINAL], [FINAL, FIRST], [FIRST, FINAL, FINAL],
+            [FIRST, FINAL, FIRST],
         ):
             with self.subTest(events=events):
                 with self.assertRaises(RuntimeError):
