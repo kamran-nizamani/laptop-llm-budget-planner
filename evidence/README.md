@@ -138,7 +138,14 @@ and with the terminal count. Counter gaps are allowed because the pinned
 server can defer partial events while assembling incomplete UTF-8 text;
 the number of emitted IDs need not equal the final decoded count. These checks
 enforce record structure, ordering and counter consistency, not the truth of the
-server-reported counters. The offline test uses a synthetic HTTP/SSE
+server-reported counters.
+
+Malformed HTTP replies during readiness and broken completion connections
+are also classified as controlled runtime failures so the Qwen runner can
+retain failure rows instead of losing the entire trial series. Socket timeouts
+remain timeout failures; this does not establish a total stream deadline or
+validate every aspect of HTTP framing.
+The offline test uses a synthetic HTTP/SSE
 subprocess on loopback and the real trial entry point; it does not run a model
 or authenticate the server's counters. The expected field types match the pinned llama.cpp
 [native completion serializer](https://github.com/ggml-org/llama.cpp/blob/b03a763b5/tools/server/server-task.cpp) and [partial event generation](https://github.com/ggml-org/llama.cpp/blob/b03a763b5/tools/server/server-context.cpp).
