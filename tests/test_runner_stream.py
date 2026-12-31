@@ -34,7 +34,8 @@ class Handler(BaseHTTPRequestHandler):
 HTTPServer(('127.0.0.1', args.port), Handler).serve_forever()
 '''
 
-FIRST = {'tokens': [123], 'stop': False}
+FIRST = {'tokens': [123], 'stop': False, 'tokens_predicted': 1, 'tokens_evaluated': 17}
+BEGIN = {'tokens': [], 'stop': False, 'tokens_predicted': 0, 'tokens_evaluated': 17}
 FINAL = {'stop': True, 'truncated': False, 'tokens_predicted': 16,
          'tokens_evaluated': 17, 'timings': {'cache_n': 0, 'prompt_n': 17}}
 
@@ -54,7 +55,7 @@ class RunnerStream(unittest.TestCase):
             return trial(server, model, root / 'debug.log', readiness_seconds=3)
 
     def test_valid_stream(self):
-        metrics, prompt = self.run_trial([{"tokens": [], "stop": False}, FIRST, FINAL])
+        metrics, prompt = self.run_trial([BEGIN, FIRST, FINAL])
         self.assertEqual(prompt, 17)
         self.assertGreater(metrics['peak_rss_bytes'], 0)
         self.assertGreaterEqual(metrics['ttft_ms'], 0)
@@ -81,6 +82,38 @@ class RunnerStream(unittest.TestCase):
 
     def test_valid_native_eof_without_done_marker(self):
         metrics, prompt = self.run_trial([FIRST, FINAL], done=False)
+        self.assertEqual(prompt, 17)
+        self.assertGreater(metrics['peak_rss_bytes'], 0)
+
+    def test_partial_counts_cannot_contradict_the_completion_summary(self):
+        cases = (
+            [{k: v for k, v in FIRST.items() if k != 'tokens_predicted'}, FINAL],
+            [{k: v for k, v in FIRST.items() if k != 'tokens_evaluated'}, FINAL],
+            [{**FIRST, 'tokens_predicted': True}, FINAL],
+            [{**FIRST, 'tokens_evaluated': 17.0}, FINAL],
+            [{**FIRST, 'tokens_predicted': 0}, FINAL],
+            [{**FIRST, 'tokens_predicted': 17}, FINAL],
+            [{**FIRST, 'tokens_predicted': -1}, FINAL],
+            [FIRST, {**FIRST, 'tokens': [124]}, FINAL],
+            [{**FIRST, 'tokens_predicted': 4}, FIRST, FINAL],
+            [FIRST, {**FIRST, 'tokens_predicted': 2, 'tokens_evaluated': 18}, FINAL],
+            [{**FIRST, 'tokens_evaluated': 18}, FINAL],
+            [{**FIRST, 'tokens': [123, 124]}, FINAL],
+            [FIRST, BEGIN, FINAL],
+        )
+        for events in cases:
+            with self.subTest(events=events):
+                with self.assertRaises(RuntimeError):
+                    self.run_trial(events)
+
+    def test_native_counter_gaps_are_not_mistaken_for_missing_tokens(self):
+        # The pinned native server can defer partial events while a UTF-8
+        # code point is incomplete. Its cumulative counter is authoritative
+        # for shape consistency; emitted token list lengths need not sum
+        # to the final generated-token count.
+        metrics, prompt = self.run_trial(
+            [BEGIN, {**FIRST, 'tokens_predicted': 2},
+             {**FIRST, 'tokens': [124], 'tokens_predicted': 5}, FINAL], done=False)
         self.assertEqual(prompt, 17)
         self.assertGreater(metrics['peak_rss_bytes'], 0)
 
