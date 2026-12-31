@@ -144,7 +144,15 @@ Malformed HTTP replies during readiness and broken completion connections
 are also classified as controlled runtime failures so the Qwen runner can
 retain failure rows instead of losing the entire trial series. Socket timeouts
 remain timeout failures; this does not establish a total stream deadline or
-validate every aspect of HTTP framing.
+validate every aspect of HTTP framing. A completed stream is also not enough
+to claim a memory measurement: the runner requires exactly one positive
+Linux process VmHWM value in kB after streaming. Missing/unreadable status
+(e.g. the server exits just after its final event) or an invalid peak is a
+controlled runtime failure, never a zero measurement or an uncaught parsing
+exception. A synthetic 40-trial Qwen CLI replay verifies that an unreadable
+first measurement is retained as a failure, the remaining 39 rows are saved,
+and the overall command exits unsuccessfully. This fixture does not replace
+or alter the checked-in measurement series.
 The offline test uses a synthetic HTTP/SSE
 subprocess on loopback and the real trial entry point; it does not run a model
 or authenticate the server's counters. The expected field types match the pinned llama.cpp
