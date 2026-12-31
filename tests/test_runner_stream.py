@@ -42,17 +42,37 @@ FINAL = {'stop': True, 'truncated': False, 'tokens_predicted': 16,
 
 @unittest.skipUnless(sys.platform.startswith('linux'), 'Linux VmHWM runner only')
 class RunnerStream(unittest.TestCase):
-    def run_trial(self, events, done=True):
+    def run_trial(self, events, done=True, server_source=SERVER):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             server = root / 'server'
-            server.write_text('#!' + sys.executable + '\n' + SERVER)
+            server.write_text('#!' + sys.executable + '\n' + server_source)
             server.chmod(0o700)
             model = root / 'synthetic-sse.txt'
             lines = [e if isinstance(e, str) else json.dumps(e) for e in events]
             model.write_text(''.join('data: ' + line + '\n\n' for line in lines)
                              + ('data: [DONE]\n\n' if done else ''))
             return trial(server, model, root / 'debug.log', readiness_seconds=3)
+
+    def test_transport_failures_are_controlled_failed_trials(self):
+        # Real HTTP response failures must not abort the enclosing Qwen study
+        # before it saves its trial records.
+        broken_health = SERVER.replace("self.end_headers()\n        self.wfile.write(b'{}')",
+                                       "self.send_header('Content-Length', '50')\n"
+                                       "        self.end_headers()\n        self.wfile.write(b'{}')")
+        disconnected_completion = SERVER.replace(
+            "self.send_response(200)\n        self.send_header('Content-Type', 'text/event-stream')",
+            "self.close_connection = True\n        return")
+        invalid_completion = SERVER.replace(
+            "self.send_response(200)\n        self.send_header('Content-Type', 'text/event-stream')\n"
+            "        self.end_headers()\n        self.wfile.write(args.m.read_bytes())",
+            "self.wfile.write(b'INVALID STATUS\\r\\n\\r\\n')")
+        for name, source in [('truncated health body', broken_health),
+                             ('disconnected completion', disconnected_completion),
+                             ('invalid completion status', invalid_completion)]:
+            with self.subTest(name=name):
+                with self.assertRaisesRegex(RuntimeError, 'HTTP transport'):
+                    self.run_trial([FIRST, FINAL], server_source=source)
 
     def test_valid_stream(self):
         metrics, prompt = self.run_trial([BEGIN, FIRST, FINAL])
