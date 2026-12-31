@@ -46,6 +46,8 @@ def trial(server, model, debug, flags=None, expected_context=None, readiness_sec
             try:
                 first = None
                 final = None
+                partial_predicted = 0
+                partial_prompt = None
                 deadline = None if readiness_seconds is None else time.monotonic() + readiness_seconds
                 attempts = 0
                 while (attempts < 400 if deadline is None else time.monotonic() < deadline):
@@ -98,6 +100,16 @@ def trial(server, model, debug, flags=None, expected_context=None, readiness_sec
                             if not isinstance(tokens, list) or any(
                                     type(token) is not int or token < 0 for token in tokens):
                                 raise RuntimeError('Invalid streamed token IDs')
+                            # Native partial records include cumulative decoded
+                            # and prompt counts. The serializer can omit a partial
+                            # event while a Unicode character is incomplete, so
+                            # allow gaps, not impossible counter regressions.
+                            step, prompt = event.get('tokens_predicted'), event.get('tokens_evaluated')
+                            if (type(step) is not int or type(prompt) is not int or prompt <= 0
+                                    or not partial_predicted + len(tokens) <= step <= GEN['n_predict']
+                                    or (partial_prompt is not None and prompt != partial_prompt)):
+                                raise RuntimeError('Inconsistent streamed completion counts')
+                            partial_predicted, partial_prompt = step, prompt
                             if first is None and tokens:
                                 first = time.perf_counter_ns()
                     if first is None or final is None:
@@ -107,6 +119,7 @@ def trial(server, model, debug, flags=None, expected_context=None, readiness_sec
                     if (final.get('truncated') is not False
                             or type(predicted) is not int or predicted != GEN['n_predict']
                             or type(evaluated) is not int or evaluated <= 0
+                            or evaluated != partial_prompt
                             or not isinstance(timings, dict)
                             or type(timings.get('cache_n')) is not int or timings['cache_n'] != 0
                             or type(timings.get('prompt_n')) is not int or timings['prompt_n'] != evaluated):
