@@ -130,8 +130,15 @@ exception. The runner also rejects duplicate fields at any JSON nesting level,
 non-finite JSON constants, a terminal event before the first streamed token,
 and any additional completion record after the terminal event. A final
 record followed by native EOF or the optional `[DONE]` marker is accepted.
-These checks enforce record structure and ordering, not the truth of the
+Each nonterminal native record must also report integer cumulative decoded
+and prompt counts. The decoded count cannot decrease, be smaller than
+the number of newly emitted token IDs plus the previous count, or exceed
+the requested output length. Prompt counts must agree throughout the stream
+and with the terminal count. Counter gaps are allowed because the pinned
+server can defer partial events while assembling incomplete UTF-8 text;
+the number of emitted IDs need not equal the final decoded count. These checks
+enforce record structure, ordering and counter consistency, not the truth of the
 server-reported counters. The offline test uses a synthetic HTTP/SSE
 subprocess on loopback and the real trial entry point; it does not run a model
 or authenticate the server's counters. The expected field types match the pinned llama.cpp
-[native completion serializer](https://github.com/ggml-org/llama.cpp/blob/b03a763b5/tools/server/server-task.cpp).
+[native completion serializer](https://github.com/ggml-org/llama.cpp/blob/b03a763b5/tools/server/server-task.cpp) and [partial event generation](https://github.com/ggml-org/llama.cpp/blob/b03a763b5/tools/server/server-context.cpp).
