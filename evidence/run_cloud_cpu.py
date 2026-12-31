@@ -1,7 +1,7 @@
 """One pinned model CPU inference check, Linux; no remote requests."""
 import argparse
 import hashlib
-from http.client import HTTPConnection
+from http.client import HTTPConnection, HTTPException
 import json
 import math
 import os
@@ -63,6 +63,8 @@ def trial(server, model, debug, flags=None, expected_context=None, readiness_sec
                             break
                     except (OSError, TimeoutError):
                         pass
+                    except HTTPException as exc:
+                        raise RuntimeError('Health HTTP transport failure') from exc
                     finally:
                         conn.close()
                     time.sleep(0.005)
@@ -124,6 +126,10 @@ def trial(server, model, debug, flags=None, expected_context=None, readiness_sec
                             or type(timings.get('cache_n')) is not int or timings['cache_n'] != 0
                             or type(timings.get('prompt_n')) is not int or timings['prompt_n'] != evaluated):
                         raise RuntimeError('Unexpected completion counts, cached prompt, or truncation')
+                except TimeoutError:
+                    raise
+                except (HTTPException, OSError) as exc:
+                    raise RuntimeError('Completion HTTP transport failure') from exc
                 finally:
                     conn.close()
                 if expected_context is not None:
