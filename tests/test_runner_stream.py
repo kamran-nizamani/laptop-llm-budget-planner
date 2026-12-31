@@ -1,10 +1,14 @@
 """Exercise the real local HTTP trial against synthetic SSE responses."""
 import copy
+from contextlib import redirect_stdout
+import hashlib
+from io import StringIO
 import json
 from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'evidence'))
@@ -73,6 +77,88 @@ class RunnerStream(unittest.TestCase):
             with self.subTest(name=name):
                 with self.assertRaisesRegex(RuntimeError, 'HTTP transport'):
                     self.run_trial([FIRST, FINAL], server_source=source)
+
+    def test_exited_server_after_valid_stream_is_controlled_failed_trial(self):
+        # A real server can send the final record then exit before Linux
+        # exposes a process high-water mark. EOF alone is not measurement.
+        exiting = SERVER.replace("        self.wfile.write(args.m.read_bytes())",
+                                 "        self.wfile.write(args.m.read_bytes())\n"
+                                 "        self.wfile.flush()\n"
+                                 "        __import__('os')._exit(0)")
+        with self.assertRaisesRegex(RuntimeError, "VmHWM"):
+            self.run_trial([FIRST, FINAL], done=False, server_source=exiting)
+
+    def test_unavailable_or_invalid_peak_rss_is_controlled_failed_trial(self):
+        original_text = Path.read_text
+        original_bytes = Path.read_bytes
+        cases = (FileNotFoundError("exited"), PermissionError("denied"),
+                 b"Name: server\n", b"VmHWM: 0 kB\n", b"VmHWM: bad kB\n",
+                 b"VmHWM: 123 kB\nVmHWM: 456 kB\n")
+        def status_path(path):
+            return path.name == "status" and path.parent.parent == Path("/proc")
+        for fixture in cases:
+            def read_status(path, *args, **kwargs):
+                if not status_path(path):
+                    return original_bytes(path, *args, **kwargs)
+                if isinstance(fixture, OSError):
+                    raise fixture
+                return fixture
+            def read_status_text(path, *args, **kwargs):
+                if not status_path(path):
+                    return original_text(path, *args, **kwargs)
+                return read_status(path).decode("ascii")
+            with self.subTest(fixture=fixture), patch.object(Path, "read_text", read_status_text), \
+                    patch.object(Path, "read_bytes", read_status):
+                with self.assertRaisesRegex(RuntimeError, "VmHWM"):
+                    self.run_trial([FIRST, FINAL])
+
+    @unittest.skipUnless(hasattr(hashlib, "file_digest"), "Qwen CLI needs Python 3.11+")
+    def test_qwen_cli_retains_failed_measurement_and_later_trial_rows(self):
+        import run_qwen_context as qwen
+        source = SERVER.replace(
+            "parser = argparse.ArgumentParser()",
+            "import sys\n"
+            f"if '--version' in sys.argv: print({qwen.RUNNER_BUILD!r}); sys.exit(0)\n"
+            "parser = argparse.ArgumentParser()")
+        source = source.replace("args, _ = parser.parse_known_args()",
+                                "args, _ = parser.parse_known_args()\n"
+                                "ctx = int(sys.argv[sys.argv.index('-c') + 1])\n"
+                                "print(f'n_slots = 1, n_ctx_slot = {ctx}', flush=True)")
+        original_bytes = Path.read_bytes
+        original_text = Path.read_text
+        status_reads = 0
+        def first_status_missing(path):
+            nonlocal status_reads
+            if path.name == "status" and path.parent.parent == Path("/proc"):
+                status_reads += 1
+                if status_reads == 1:
+                    raise FileNotFoundError("synthetic unreadable measurement")
+            return original_bytes(path)
+        def read_status_text(path, *args, **kwargs):
+            if path.name == "status" and path.parent.parent == Path("/proc"):
+                return first_status_missing(path).decode("utf-8")
+            return original_text(path, *args, **kwargs)
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            server, model, output = (root / name for name in ("server", "synthetic-sse.txt", "study.json"))
+            server.write_text("#!" + sys.executable + "\n" + source)
+            server.chmod(0o700)
+            model.write_text("".join("data: " + json.dumps(event) + "\n\n" for event in [FIRST, FINAL]))
+            # Test-only fixture, not the pinned GGUF or actual model inference.
+            sha = hashlib.sha256(model.read_bytes()).hexdigest()
+            with patch.object(qwen, "SHA", sha), patch.object(sys, "argv", ["qwen", str(server), str(model), str(output)]), \
+                    patch.object(Path, "read_bytes", first_status_missing), patch.object(Path, "read_text", read_status_text), \
+                    redirect_stdout(StringIO()):
+                with self.assertRaisesRegex(SystemExit, "failure records were retained"):
+                    qwen.main()
+            rows = json.loads(output.read_text())["samples"]
+            self.assertEqual(len(rows), 40)
+            self.assertEqual(rows[0]["failure"], "runtime_error")
+            self.assertIn("VmHWM", rows[0]["reason"])
+            self.assertNotIn("peak_rss_bytes", rows[0])
+            self.assertTrue(all(row["peak_rss_bytes"] > 0 and "failure" not in row for row in rows[1:]))
+            self.assertEqual(status_reads, 40)
 
     def test_valid_stream(self):
         metrics, prompt = self.run_trial([BEGIN, FIRST, FINAL])
