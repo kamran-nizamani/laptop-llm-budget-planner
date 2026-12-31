@@ -34,6 +34,20 @@ def port_available():
         return sock.getsockname()[1]
 
 
+def peak_rss_bytes(pid):
+    # A final SSE record does not guarantee the process is still measurable.
+    # Read bytes so an unrelated non-UTF-8 process name cannot spoil VmHWM.
+    try:
+        status = Path(f'/proc/{pid}/status').read_bytes()
+    except OSError as exc:
+        raise RuntimeError('Could not read Linux VmHWM') from exc
+    fields = [line for line in status.splitlines() if line.startswith(b'VmHWM:')]
+    match = re.fullmatch(rb'VmHWM:[ \t]+([0-9]{1,20})[ \t]+kB', fields[0]) if len(fields) == 1 else None
+    if match is None or int(match[1]) <= 0:
+        raise RuntimeError('Missing or invalid Linux VmHWM')
+    return int(match[1]) * 1024
+
+
 def trial(server, model, debug, flags=None, expected_context=None, readiness_seconds=None):
     port = port_available()
     auth = secrets.token_urlsafe(24)
@@ -137,8 +151,7 @@ def trial(server, model, debug, flags=None, expected_context=None, readiness_sec
                     log_text = logs.read().decode('utf-8', errors='replace')
                     if not re.search(r'n_slots = 1, n_ctx_slot = ' + str(expected_context) + r'\b', log_text):
                         raise RuntimeError('Requested slot count or context did not match runner log')
-                hwm = Path(f'/proc/{process.pid}/status').read_text()
-                peak = int(re.search(r'^VmHWM:\s+(\d+) kB$', hwm, re.MULTILINE)[1]) * 1024
+                peak = peak_rss_bytes(process.pid)
                 return {
                     'peak_rss_bytes': peak, 'ttft_ms': math.ceil((first-start)/1_000_000)
                 }, final['tokens_evaluated']
