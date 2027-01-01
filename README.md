@@ -28,7 +28,10 @@ The bundled profile came from 20 local TinyStories-15M sessions on one cloud CPU
 | 2 | Invalid JSON or inputs, or the file could not be read |
 | 3 | `not_verified`: missing exact match, synthetic data, insufficient runs or one or more failed attempts despite no recorded budget overage |
 
-Output is JSON on stdout for exit 0, 1 or 3. Input errors are reported on stderr.
+Output is JSON on stdout for exit 0, 1 or 3. Input errors are reported on stderr. The CLI accepts regular JSON files (including
+links to regular files), not named pipes, directories or devices. Reads remain
+bounded to 1,000,000 bytes; this is not a filesystem sandbox or a timeout for
+remote filesystems.
 
 ## Make a profile for your laptop
 

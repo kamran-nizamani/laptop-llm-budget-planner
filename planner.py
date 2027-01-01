@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
+import stat
 import sys
 from pathlib import Path
 
@@ -190,13 +192,30 @@ def no_nonfinite(token):
     raise ValueError(f'non-finite number: {token}')
 
 
+def read_profile_bundle(path):
+    # The CLI consumes a finite JSON file, not a pipe or device stream.
+    # Check before opening for portability and check the opened descriptor
+    # again in case the path was replaced. Nonblocking open prevents a FIFO
+    # substituted between the checks from waiting for a writer on POSIX.
+    if not stat.S_ISREG(path.stat().st_mode):
+        raise ValueError('profile bundle must be a regular file')
+    flags = os.O_RDONLY | getattr(os, 'O_NONBLOCK', 0) | getattr(os, 'O_BINARY', 0)
+    fd = os.open(path, flags)
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise ValueError('profile bundle must be a regular file')
+        with os.fdopen(fd, 'rb', closefd=False) as stream:
+            return stream.read(MAX_INPUT_BYTES + 1)
+    finally:
+        os.close(fd)
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('profile_bundle', type=Path, help='JSON request; see examples/')
     args = parser.parse_args(argv)
     try:
-        with args.profile_bundle.open('rb') as stream:
-            raw = stream.read(MAX_INPUT_BYTES + 1)
+        raw = read_profile_bundle(args.profile_bundle)
         if len(raw) > MAX_INPUT_BYTES:
             raise ValueError('JSON exceeds maximum of 1000000 bytes')
         request = json.loads(raw.decode('utf-8'), object_pairs_hook=unique_fields,
