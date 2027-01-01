@@ -302,6 +302,39 @@ class ContextEvidenceTests(unittest.TestCase):
                     self.assertIn(output.name, result.stderr)
                     self.assertNotIn('Traceback', result.stderr)
 
+    def test_cli_preserves_evidence_when_input_link_targets_derived_output(self):
+        command = [sys.executable, '-B',
+                   str(ROOT / 'evidence/summarize_qwen_context.py')]
+        names = ('qwen-context-report.json', 'qwen-context-request-512.json',
+                 'qwen-context-request-4096.json')
+        for name in names:
+            for separating in (True, False):
+                with self.subTest(name=name, separating=separating), tempfile.TemporaryDirectory() as directory:
+                    root = Path(directory)
+                    raw = copy.deepcopy(self.inputs)
+                    if not separating:
+                        for row in raw['samples']:
+                            row['peak_rss_bytes'] = 800 * 1024**2
+                    source = root / name
+                    source.write_text(json.dumps(raw), encoding='utf-8')
+                    input_path = root / 'qwen-context-runs.json'
+                    try:
+                        input_path.symlink_to(source.name)
+                    except (OSError, NotImplementedError) as exc:
+                        self.skipTest(f'symbolic links unavailable: {exc}')
+                    for other in names:
+                        if other != name:
+                            (root / other).write_bytes(b'previous derived output')
+                    before = {filename: (root / filename).read_bytes() for filename in names}
+                    result = subprocess.run(command + [directory], capture_output=True,
+                                            text=True, timeout=5)
+                    self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                    self.assertIn('unsafe output path', result.stderr)
+                    self.assertIn(name, result.stderr)
+                    self.assertTrue(input_path.is_symlink())
+                    self.assertEqual({filename: (root / filename).read_bytes()
+                                      for filename in names}, before)
+
     def test_invalid_model_file_size_is_rejected(self):
         raw = copy.deepcopy(self.inputs)
         raw['model_file_bytes'] = -1
