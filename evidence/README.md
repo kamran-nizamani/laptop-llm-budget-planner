@@ -87,7 +87,9 @@ and nonregular inputs are rejected, while links to ordinary input files remain
 supported. Invalid arguments or oversized evidence exit with code 2
 without modifying prior derived outputs. Before modifying any derived file,
 the CLI checks all three output paths and rejects symbolic links (including
-dangling links), multiply linked files and nonregular entries with exit 2.
+dangling links), multiply linked files and nonregular entries with exit 2. A derived output
+that is the target of the raw input symlink is also rejected, even when the
+output itself is an ordinary file with only one hard link.
 This prevents an accidentally aliased report or request from overwriting the
 raw measurement or another linked file. Use an ordinary, exclusively managed
 results directory; this preflight is not a filesystem transaction and does not
