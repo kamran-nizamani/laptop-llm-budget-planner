@@ -1,5 +1,6 @@
 import copy
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -139,6 +140,38 @@ class PlannerCLI(unittest.TestCase):
     def test_negative_observation_invalid(self):
         self.profile['runs'][0]['ttft_ms'] = -1
         self.assertIn('ttft_ms', self.exact(2))
+
+    def assert_invalid_path(self, path):
+        p = subprocess.run([sys.executable, '-B', str(CLI), str(path)], text=True,
+                           capture_output=True, timeout=3)
+        self.assertEqual(p.returncode, 2, p.stderr + p.stdout)
+        self.assertIn('profile bundle must be a regular file', p.stderr)
+        self.assertEqual(p.stdout, '')
+        self.assertNotIn('Traceback', p.stderr)
+
+    @unittest.skipUnless(hasattr(os, 'mkfifo'), 'POSIX FIFO required')
+    def test_fifo_cannot_block_offline_cli(self):
+        with tempfile.TemporaryDirectory() as root:
+            fifo = Path(root) / 'request.json'
+            os.mkfifo(fifo)
+            self.assert_invalid_path(fifo)
+            alias = Path(root) / 'alias.json'
+            alias.symlink_to(fifo)
+            self.assert_invalid_path(alias)
+
+    def test_directory_is_not_a_profile_bundle(self):
+        with tempfile.TemporaryDirectory() as root:
+            self.assert_invalid_path(Path(root))
+
+    @unittest.skipUnless(os.name == 'posix', 'POSIX symlink required')
+    def test_symlink_to_regular_bundle_still_works(self):
+        with tempfile.TemporaryDirectory() as root:
+            alias = Path(root) / 'alias.json'
+            alias.symlink_to(EXAMPLE)
+            p = subprocess.run([sys.executable, '-B', str(CLI), str(alias)],
+                               text=True, capture_output=True, timeout=3)
+            self.assertEqual(p.returncode, 3, p.stderr)
+            self.assertEqual(json.loads(p.stdout)['reasons'], ['no_exact_profile'])
 
     def test_unreadable_file(self):
         p = subprocess.run([sys.executable, str(CLI), str(ROOT / 'missing.json')], text=True,
