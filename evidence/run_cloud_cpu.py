@@ -1,7 +1,7 @@
 """One pinned model CPU inference check, Linux; no remote requests."""
 import argparse
 import hashlib
-from http.client import HTTPConnection
+from http.client import HTTPConnection, HTTPException
 import json
 import math
 import os
@@ -11,8 +11,12 @@ import re
 import secrets
 import socket
 import subprocess
+import sys
 import tempfile
 import time
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from planner import no_nonfinite, unique_fields
 
 PROMPT = 'Once upon a time in a small village, there was a curious child named Sam.'
 GEN = {'prompt': PROMPT, 'n_predict': 16, 'stream': True, 'return_tokens': True,
@@ -30,6 +34,20 @@ def port_available():
         return sock.getsockname()[1]
 
 
+def peak_rss_bytes(pid):
+    # A final SSE record does not guarantee the process is still measurable.
+    # Read bytes so an unrelated non-UTF-8 process name cannot spoil VmHWM.
+    try:
+        status = Path(f'/proc/{pid}/status').read_bytes()
+    except OSError as exc:
+        raise RuntimeError('Could not read Linux VmHWM') from exc
+    fields = [line for line in status.splitlines() if line.startswith(b'VmHWM:')]
+    match = re.fullmatch(rb'VmHWM:[ \t]+([0-9]{1,20})[ \t]+kB', fields[0]) if len(fields) == 1 else None
+    if match is None or int(match[1]) <= 0:
+        raise RuntimeError('Missing or invalid Linux VmHWM')
+    return int(match[1]) * 1024
+
+
 def trial(server, model, debug, flags=None, expected_context=None, readiness_seconds=None):
     port = port_available()
     auth = secrets.token_urlsafe(24)
@@ -42,6 +60,8 @@ def trial(server, model, debug, flags=None, expected_context=None, readiness_sec
             try:
                 first = None
                 final = None
+                partial_predicted = 0
+                partial_prompt = None
                 deadline = None if readiness_seconds is None else time.monotonic() + readiness_seconds
                 attempts = 0
                 while (attempts < 400 if deadline is None else time.monotonic() < deadline):
@@ -57,6 +77,8 @@ def trial(server, model, debug, flags=None, expected_context=None, readiness_sec
                             break
                     except (OSError, TimeoutError):
                         pass
+                    except HTTPException as exc:
+                        raise RuntimeError('Health HTTP transport failure') from exc
                     finally:
                         conn.close()
                     time.sleep(0.005)
@@ -76,16 +98,52 @@ def trial(server, model, debug, flags=None, expected_context=None, readiness_sec
                         payload = line[6:].strip()
                         if payload == b'[DONE]':
                             break
-                        event = json.loads(payload)
-                        if first is None and event.get('tokens') and not event.get('stop'):
-                            first = time.perf_counter_ns()
-                        if event.get('stop'):
+                        try:
+                            event = json.loads(payload.decode('utf-8'), object_pairs_hook=unique_fields,
+                                               parse_constant=no_nonfinite)
+                        except (ValueError, RecursionError) as exc:
+                            raise RuntimeError('Invalid completion JSON') from exc
+                        if not isinstance(event, dict) or type(event.get('stop')) is not bool:
+                            raise RuntimeError('Invalid completion event')
+                        if final is not None:
+                            raise RuntimeError('Completion event received after final record')
+                        if event['stop']:
+                            if first is None:
+                                raise RuntimeError('Final record received before a streamed token')
                             final = event
+                        else:
+                            tokens = event.get('tokens')
+                            if not isinstance(tokens, list) or any(
+                                    type(token) is not int or token < 0 for token in tokens):
+                                raise RuntimeError('Invalid streamed token IDs')
+                            # Native partial records include cumulative decoded
+                            # and prompt counts. The serializer can omit a partial
+                            # event while a Unicode character is incomplete, so
+                            # allow gaps, not impossible counter regressions.
+                            step, prompt = event.get('tokens_predicted'), event.get('tokens_evaluated')
+                            if (type(step) is not int or type(prompt) is not int or prompt <= 0
+                                    or not partial_predicted + len(tokens) <= step <= GEN['n_predict']
+                                    or (partial_prompt is not None and prompt != partial_prompt)):
+                                raise RuntimeError('Inconsistent streamed completion counts')
+                            partial_predicted, partial_prompt = step, prompt
+                            if first is None and tokens:
+                                first = time.perf_counter_ns()
                     if first is None or final is None:
                         raise RuntimeError('No streamed tokens or final completion event')
-                    if (final.get('truncated') or final['tokens_predicted'] != GEN['n_predict']
-                            or (final['timings']['cache_n'] != 0 or final['timings']['prompt_n'] != final['tokens_evaluated'])):
+                    timings = final.get('timings')
+                    predicted, evaluated = final.get('tokens_predicted'), final.get('tokens_evaluated')
+                    if (final.get('truncated') is not False
+                            or type(predicted) is not int or predicted != GEN['n_predict']
+                            or type(evaluated) is not int or evaluated <= 0
+                            or evaluated != partial_prompt
+                            or not isinstance(timings, dict)
+                            or type(timings.get('cache_n')) is not int or timings['cache_n'] != 0
+                            or type(timings.get('prompt_n')) is not int or timings['prompt_n'] != evaluated):
                         raise RuntimeError('Unexpected completion counts, cached prompt, or truncation')
+                except TimeoutError:
+                    raise
+                except (HTTPException, OSError) as exc:
+                    raise RuntimeError('Completion HTTP transport failure') from exc
                 finally:
                     conn.close()
                 if expected_context is not None:
@@ -93,8 +151,7 @@ def trial(server, model, debug, flags=None, expected_context=None, readiness_sec
                     log_text = logs.read().decode('utf-8', errors='replace')
                     if not re.search(r'n_slots = 1, n_ctx_slot = ' + str(expected_context) + r'\b', log_text):
                         raise RuntimeError('Requested slot count or context did not match runner log')
-                hwm = Path(f'/proc/{process.pid}/status').read_text()
-                peak = int(re.search(r'^VmHWM:\s+(\d+) kB$', hwm, re.MULTILINE)[1]) * 1024
+                peak = peak_rss_bytes(process.pid)
                 return {
                     'peak_rss_bytes': peak, 'ttft_ms': math.ceil((first-start)/1_000_000)
                 }, final['tokens_evaluated']

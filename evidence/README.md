@@ -80,15 +80,25 @@ The summary checks recorded build/archive identifiers, fixed flags, generation
 settings, readiness deadline, and numeric metrics before deriving a result.
 Duplicate JSON fields and non-finite JSON constants are rejected before any
 derived output is written, rather than silently accepting the last value.
-The replay CLI also uses the planner's bounded regular-file reader (maximum
-1,000,000 bytes); named pipes and nonregular inputs are rejected before parsing.
-Links to ordinary input files remain supported. This does not validate output
-path aliases or make concurrent directory changes safe.
+The CLI requires exactly one results directory and accepts a raw JSON file
+of at most 1,000,000 bytes (including whitespace), matching the planner's
+input bound. It uses the planner's bounded regular-file reader; named pipes
+and nonregular inputs are rejected, while links to ordinary input files remain
+supported. Invalid arguments or oversized evidence exit with code 2
+without modifying prior derived outputs. Before modifying any derived file,
+the CLI checks all three output paths and rejects symbolic links (including
+dangling links), multiply linked files and nonregular entries with exit 2. A derived output
+that is the target of the raw input symlink is also rejected, even when the
+output itself is an ordinary file with only one hard link.
+This prevents an accidentally aliased report or request from overwriting the
+raw measurement or another linked file. Use an ordinary, exclusively managed
+results directory; this preflight is not a filesystem transaction and does not
+protect against concurrent path changes or late I/O failures.
 These checks establish consistency with the declared study protocol; they do
 not authenticate the recorded measurements or independently verify the archive.
 
 The summary refuses to claim different memory fit if there is no whole-MiB
-boundary between the observed ranges at which the weights alone would fit.
+boundary strictly between the observed ranges, above weight-file size, and within the planner's supported RAM budget. The replay first derives the exact whole-MiB interval, then selects the floored midpoint clamped to it; rounding cannot hide a feasible narrow gap. The original recorded comparison still uses 907 MiB.
 Use the emitted request files with `python3 planner.py REQUEST.json` when a
 separating range exists. A successful rerun replaces the derived report and
 request files; if no separating range exists it removes the two obsolete
@@ -108,3 +118,46 @@ and should not be expected to reproduce the same resource measurements.
 The same 378.33 MiB weight file would pass a file-size check at the illustrative 907 MiB process budget. The planner passed the 512-token profile and rejected the 4,096-token profile on measured RSS alone. Both completed 20/20 runs. This threshold was chosen after measuring as a demonstration, not as a held-out prediction.
 
 The first 40-run pilot (retained in `qwen-context-pilot.json`) had one server-readiness timeout at 4,096 with the original polling limit. The result above uses a new 40-run series with a 30-second readiness deadline for both contexts; the pilot was not pooled into its statistics. Startup timing still starts at process launch.
+
+The Qwen replay requires the runner's exact record shape, study scope, integer trial identities and token counts, and nonblank CPU/OS labels even when samples overlap. Validation does not independently authenticate the measurement source.
+
+
+### Stream record validation
+
+The shared Linux trial runner checks that partial completion events have
+boolean stop markers and integer token-ID lists before timing the first token.
+Final events must explicitly report no truncation, the requested integer
+generation count, a positive integer prompt count and matching uncached
+prompt timing counters. Invalid JSON or malformed fields become a controlled
+failed trial rather than an accepted measurement or an uncaught JSON/shape
+exception. The runner also rejects duplicate fields at any JSON nesting level,
+non-finite JSON constants, a terminal event before the first streamed token,
+and any additional completion record after the terminal event. A final
+record followed by native EOF or the optional `[DONE]` marker is accepted.
+Each nonterminal native record must also report integer cumulative decoded
+and prompt counts. The decoded count cannot decrease, be smaller than
+the number of newly emitted token IDs plus the previous count, or exceed
+the requested output length. Prompt counts must agree throughout the stream
+and with the terminal count. Counter gaps are allowed because the pinned
+server can defer partial events while assembling incomplete UTF-8 text;
+the number of emitted IDs need not equal the final decoded count. These checks
+enforce record structure, ordering and counter consistency, not the truth of the
+server-reported counters.
+
+Malformed HTTP replies during readiness and broken completion connections
+are also classified as controlled runtime failures so the Qwen runner can
+retain failure rows instead of losing the entire trial series. Socket timeouts
+remain timeout failures; this does not establish a total stream deadline or
+validate every aspect of HTTP framing. A completed stream is also not enough
+to claim a memory measurement: the runner requires exactly one positive
+Linux process VmHWM value in kB after streaming. Missing/unreadable status
+(e.g. the server exits just after its final event) or an invalid peak is a
+controlled runtime failure, never a zero measurement or an uncaught parsing
+exception. A synthetic 40-trial Qwen CLI replay verifies that an unreadable
+first measurement is retained as a failure, the remaining 39 rows are saved,
+and the overall command exits unsuccessfully. This fixture does not replace
+or alter the checked-in measurement series.
+The offline test uses a synthetic HTTP/SSE
+subprocess on loopback and the real trial entry point; it does not run a model
+or authenticate the server's counters. The expected field types match the pinned llama.cpp
+[native completion serializer](https://github.com/ggml-org/llama.cpp/blob/b03a763b5/tools/server/server-task.cpp) and [partial event generation](https://github.com/ggml-org/llama.cpp/blob/b03a763b5/tools/server/server-context.cpp).

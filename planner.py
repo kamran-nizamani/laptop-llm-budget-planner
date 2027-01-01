@@ -12,6 +12,7 @@ from pathlib import Path
 MIB = 1 << 20
 MIN_SAMPLES = 20
 MAX_INPUT_BYTES = 1_000_000
+MAX_RAM_MIB = 1_048_576
 KEY_FIELDS = {
     'cpu', 'os', 'runtime', 'model_revision', 'artifact_sha256', 'threads',
     'prompt_tokens', 'output_tokens', 'context_tokens', 'batch_tokens',
@@ -117,7 +118,7 @@ def evaluate(request):
     model = request['model']
     estimate = config_estimate(model, workload)
     budget = as_object(request['budget'], {'ram_mib', 'reserve_mib', 'max_ttft_ms'}, 'budget')
-    ram = number(budget['ram_mib'], 'ram_mib', upper=1_048_576)
+    ram = number(budget['ram_mib'], 'ram_mib', upper=MAX_RAM_MIB)
     reserve = number(budget['reserve_mib'], 'reserve_mib', lower=0, upper=ram - 1)
     ttft_budget = number(budget['max_ttft_ms'], 'max_ttft_ms')
     profiles = verified_profiles(request['profiles'])

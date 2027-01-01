@@ -1,23 +1,35 @@
 """Build two planner requests from the fixed-length Qwen study."""
+import argparse
 import hashlib
 import json
-import math
+import os
 from pathlib import Path
 import statistics
+import stat
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from planner import (MAX_INPUT_BYTES, evaluate, no_nonfinite, number,
-                     percentile95, read_profile_bundle, unique_fields)
+from planner import (MAX_INPUT_BYTES, MAX_RAM_MIB, as_object, evaluate, label, no_nonfinite,
+                     number, percentile95, read_profile_bundle, unique_fields)
 from run_qwen_context import (
     CONTEXTS, FIXED_FLAGS, GEN, READINESS_SECONDS, REV, RUNNER_ARCHIVE_SHA,
-    RUNNER_BUILD, SHA,
+    RUNNER_BUILD, SCOPE, SHA,
 )
 
 MIB = 1024**2
 
 
 def summarize(raw):
+    as_object(raw, {'scope', 'runner_banner', 'runner_release_sha256', 'cpu', 'os',
+                    'model_revision', 'model_sha256', 'model_file_bytes',
+                    'fixed_flags_except_context', 'generation', 'readiness_deadline_seconds',
+                    'samples'}, 'evidence')
+    if raw['scope'] != SCOPE:
+        raise ValueError('unexpected study scope')
+    label(raw['cpu'], 'cpu')
+    label(raw['os'], 'os')
+    number(raw['readiness_deadline_seconds'], 'protocol readiness_deadline_seconds',
+           lower=READINESS_SECONDS, upper=READINESS_SECONDS)
     if raw['model_revision'] != REV or raw['model_sha256'] != SHA:
         raise ValueError('unexpected model provenance')
     banner = raw.get('runner_banner')
@@ -31,8 +43,16 @@ def summarize(raw):
         raise ValueError('unexpected experiment protocol')
     number(raw['model_file_bytes'], 'model_file_bytes')
     rows = raw['samples']
-    if len(rows) != 40 or any('failure' in row for row in rows):
+    if (not isinstance(rows, list) or len(rows) != 40
+            or any(isinstance(row, dict) and 'failure' in row for row in rows)):
         raise ValueError('expected 40 successful runs')
+    for row in rows:
+        as_object(row, {'pair', 'context_tokens', 'peak_rss_bytes', 'ttft_ms',
+                        'prompt_tokens', 'output_tokens'}, 'trial')
+        number(row['pair'], 'pair', upper=20)
+        number(row['context_tokens'], 'context_tokens', upper=max(CONTEXTS))
+        number(row['prompt_tokens'], 'prompt_tokens', lower=0)
+        number(row['output_tokens'], 'output_tokens', lower=0)
     expected_order = [(pair, c) for pair in range(1, 21)
                       for c in (CONTEXTS if pair % 2 else CONTEXTS[::-1])]
     if [(r['pair'], r['context_tokens']) for r in rows] != expected_order:
@@ -74,8 +94,13 @@ def summarize(raw):
     low, high = (stats[c] for c in CONTEXTS)
     left = max(low['max_peak_rss_bytes'], raw['model_file_bytes'])
     right = high['min_peak_rss_bytes']
-    budget = math.floor((left + right) / (2 * MIB))
-    if left < budget * MIB < right:
+    # Find the entire admissible integer interval first. Flooring a midpoint
+    # alone can miss a real boundary in a narrow gap. Preserve the original
+    # midpoint when admissible, otherwise clamp to the closest feasible value.
+    minimum = left // MIB + 1
+    maximum = min((right - 1) // MIB, MAX_RAM_MIB)
+    if minimum <= maximum:
+        budget = max(minimum, min((left + right) // (2 * MIB), maximum))
         requests = write_requests(budget)
         decisions = {str(c): evaluate(req) for c, req in requests.items()}
         if [decisions[str(c)]['decision'] for c in CONTEXTS] != ['within_observed_budget', 'over_budget']:
@@ -89,10 +114,28 @@ def summarize(raw):
              'planner_reports': decisions}, requests)
 
 
+def validate_output_paths(input_path, paths):
+    """Reject aliases and nonregular entries before touching any derived output."""
+    input_metadata = input_path.stat()
+    for path in paths:
+        try:
+            metadata = path.lstat()
+        except FileNotFoundError:
+            continue
+        if not stat.S_ISREG(metadata.st_mode) or metadata.st_nlink != 1:
+            raise ValueError(f'unsafe output path: {path.name} must be a regular file with no other hard links')
+        # A regular output may itself be the target of the input symlink.
+        if os.path.samestat(input_metadata, metadata):
+            raise ValueError(f'unsafe output path: {path.name} aliases raw evidence')
+
+
 if __name__ == '__main__':
-    root = Path(sys.argv[1])
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('results_dir', type=Path, help='directory containing qwen-context-runs.json')
+    root = parser.parse_args().results_dir
+    input_path = root / 'qwen-context-runs.json'
     try:
-        data = read_profile_bundle(root / 'qwen-context-runs.json')
+        data = read_profile_bundle(input_path)
         if len(data) > MAX_INPUT_BYTES:
             raise ValueError(f'JSON exceeds maximum of {MAX_INPUT_BYTES} bytes')
         raw = json.loads(data.decode('utf-8'),
@@ -103,10 +146,16 @@ if __name__ == '__main__':
         raise SystemExit(2)
     # These two files are derived outputs, not the raw measurement record.
     # A successful no-separation rerun must not leave earlier requests available.
-    for ctx in CONTEXTS:
-        path = root / f'qwen-context-request-{ctx}.json'
-        if ctx in requests:
-            path.write_text(json.dumps(requests[ctx], indent=2)+'\n')
-        else:
-            path.unlink(missing_ok=True)
-    (root / 'qwen-context-report.json').write_text(json.dumps(report, indent=2)+'\n')
+    request_paths = {ctx: root / f'qwen-context-request-{ctx}.json' for ctx in CONTEXTS}
+    report_path = root / 'qwen-context-report.json'
+    try:
+        validate_output_paths(input_path, [*request_paths.values(), report_path])
+        for ctx, path in request_paths.items():
+            if ctx in requests:
+                path.write_text(json.dumps(requests[ctx], indent=2)+'\n')
+            else:
+                path.unlink(missing_ok=True)
+        report_path.write_text(json.dumps(report, indent=2)+'\n')
+    except (ValueError, OSError) as exc:
+        print(f'Cannot write derived outputs: {exc}', file=sys.stderr)
+        raise SystemExit(2)

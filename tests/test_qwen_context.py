@@ -193,8 +193,191 @@ class ContextEvidenceTests(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, field):
                     summarize(raw)
 
+    def test_scope_and_hardware_metadata_validated_even_without_separation(self):
+        for field, value in [('scope', 'GPU production benchmark'), ('cpu', ''), ('os', None),
+                             ('readiness_deadline_seconds', 30.0)]:
+            with self.subTest(field=field):
+                raw = copy.deepcopy(self.inputs)
+                for row in raw['samples']:
+                    row['peak_rss_bytes'] = 800 * 1024**2
+                raw[field] = value
+                with self.assertRaisesRegex(ValueError, 'scope|cpu|os|readiness_deadline_seconds'):
+                    summarize(raw)
+
+    def test_trial_identity_requires_integer_record_fields(self):
+        for field, value in [('pair', True), ('context_tokens', 512.0),
+                             ('prompt_tokens', 17.0), ('output_tokens', 16.0)]:
+            with self.subTest(field=field):
+                raw = copy.deepcopy(self.inputs)
+                raw['samples'][0][field] = value
+                with self.assertRaisesRegex(ValueError, field):
+                    summarize(raw)
+
+    def test_cli_rejects_missing_evidence_fields_without_traceback(self):
+        raw = copy.deepcopy(self.inputs)
+        del raw['scope']
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'qwen-context-runs.json').write_text(json.dumps(raw))
+            result = subprocess.run([sys.executable, '-B',
+                str(ROOT / 'evidence/summarize_qwen_context.py'), str(root)],
+                capture_output=True, text=True, timeout=5)
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn('scope', result.stderr)
+            self.assertNotIn('Traceback', result.stderr)
+            self.assertEqual([p.name for p in root.iterdir()], ['qwen-context-runs.json'])
+
+    def test_cli_bounds_raw_evidence_before_deriving_outputs(self):
+        command = [sys.executable, '-B',
+                   str(ROOT / 'evidence/summarize_qwen_context.py')]
+        data = json.dumps(self.inputs).encode('utf-8')
+        limit = 1_000_000
+        for size, status in ((limit, 0), (limit + 1, 2)):
+            with self.subTest(size=size), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                path = root / 'qwen-context-runs.json'
+                path.write_bytes(data + b' ' * (size - len(data)))
+                old = root / 'qwen-context-report.json'
+                old.write_text('previous report')
+                result = subprocess.run(command + [str(root)], capture_output=True,
+                                        text=True, timeout=5)
+                self.assertEqual(result.returncode, status, result.stderr)
+                if status == 2:
+                    self.assertIn('1000000 bytes', result.stderr)
+                    self.assertEqual(old.read_text(), 'previous report')
+                    self.assertEqual(len(list(root.iterdir())), 2)
+                else:
+                    self.assertEqual(json.loads(old.read_text()), json.loads(
+                        (ROOT / 'evidence/qwen-context-report.json').read_text()))
+
+    def test_cli_rejects_missing_and_extra_arguments(self):
+        command = [sys.executable, '-B',
+                   str(ROOT / 'evidence/summarize_qwen_context.py')]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / 'qwen-context-runs.json').write_text(json.dumps(self.inputs))
+            for args in ([], [str(root), 'unexpected']):
+                with self.subTest(args=args):
+                    result = subprocess.run(command + args, capture_output=True,
+                                            text=True, timeout=5)
+                    self.assertEqual(result.returncode, 2, result.stderr)
+                    self.assertNotIn('Traceback', result.stderr)
+                    self.assertIn('usage:', result.stderr)
+                    self.assertEqual(len(list(root.iterdir())), 1)
+
+    def test_cli_rejects_unsafe_output_paths_before_modifying_any_output(self):
+        command = [sys.executable, '-B',
+                   str(ROOT / 'evidence/summarize_qwen_context.py')]
+        for kind in ('symlink', 'hardlink', 'directory'):
+            for separating in (True, False):
+                with self.subTest(kind=kind, separating=separating), tempfile.TemporaryDirectory() as directory:
+                    root = Path(directory)
+                    raw = copy.deepcopy(self.inputs)
+                    if not separating:
+                        for row in raw['samples']:
+                            row['peak_rss_bytes'] = 800 * 1024**2
+                    inputs = root / 'qwen-context-runs.json'
+                    inputs.write_text(json.dumps(raw))
+                    input_bytes = inputs.read_bytes()
+                    old = root / 'qwen-context-request-512.json'
+                    old.write_text('previous request')
+                    absent = root / 'qwen-context-request-4096.json'
+                    output = root / 'qwen-context-report.json'
+                    if kind == 'symlink':
+                        try:
+                            output.symlink_to(inputs)
+                        except (OSError, NotImplementedError):
+                            self.skipTest('symbolic links unavailable')
+                    elif kind == 'hardlink':
+                        output.hardlink_to(inputs)
+                    else:
+                        output.mkdir()
+                    result = subprocess.run(command + [str(root)], capture_output=True,
+                                            text=True, timeout=5)
+                    self.assertEqual(inputs.read_bytes(), input_bytes)
+                    self.assertEqual(old.read_text(), 'previous request')
+                    self.assertFalse(absent.exists())
+                    self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                    self.assertIn('unsafe output path', result.stderr)
+                    self.assertIn(output.name, result.stderr)
+                    self.assertNotIn('Traceback', result.stderr)
+
+    def test_cli_preserves_evidence_when_input_link_targets_derived_output(self):
+        command = [sys.executable, '-B',
+                   str(ROOT / 'evidence/summarize_qwen_context.py')]
+        names = ('qwen-context-report.json', 'qwen-context-request-512.json',
+                 'qwen-context-request-4096.json')
+        for name in names:
+            for separating in (True, False):
+                with self.subTest(name=name, separating=separating), tempfile.TemporaryDirectory() as directory:
+                    root = Path(directory)
+                    raw = copy.deepcopy(self.inputs)
+                    if not separating:
+                        for row in raw['samples']:
+                            row['peak_rss_bytes'] = 800 * 1024**2
+                    source = root / name
+                    source.write_text(json.dumps(raw), encoding='utf-8')
+                    input_path = root / 'qwen-context-runs.json'
+                    try:
+                        input_path.symlink_to(source.name)
+                    except (OSError, NotImplementedError) as exc:
+                        self.skipTest(f'symbolic links unavailable: {exc}')
+                    for other in names:
+                        if other != name:
+                            (root / other).write_bytes(b'previous derived output')
+                    before = {filename: (root / filename).read_bytes() for filename in names}
+                    result = subprocess.run(command + [directory], capture_output=True,
+                                            text=True, timeout=5)
+                    self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+                    self.assertIn('unsafe output path', result.stderr)
+                    self.assertIn(name, result.stderr)
+                    self.assertTrue(input_path.is_symlink())
+                    self.assertEqual({filename: (root / filename).read_bytes()
+                                      for filename in names}, before)
+
     def test_invalid_model_file_size_is_rejected(self):
         raw = copy.deepcopy(self.inputs)
         raw['model_file_bytes'] = -1
         with self.assertRaisesRegex(ValueError, 'model_file_bytes'):
             summarize(raw)
+
+    def test_cli_finds_narrow_whole_mib_separating_boundary(self):
+        mib = 1 << 20
+        # All synthetic cases preserve the fixed protocol. A midpoint rounded
+        # down can lie outside the open interval even when a whole MiB fits.
+        for left, right, expected in (
+            (800*mib - 100*1024, 800*mib + 10*1024, 800),
+            (800*mib - 2, 800*mib + 1, 800),
+            (800*mib, 800*mib + 1, None),  # strict lower boundary
+            (800*mib - 1, 800*mib, None),  # strict upper boundary
+            (800*mib + 1, 801*mib - 1, None),
+            (1048576*mib - 1, 1048578*mib, 1048576),  # planner cap
+            (1048576*mib - 1, 1048586*mib, 1048576),
+            (1048576*mib, 1048578*mib, None),
+        ):
+            with self.subTest(left=left, right=right), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                raw = copy.deepcopy(self.inputs)
+                for row in raw['samples']:
+                    row['peak_rss_bytes'] = left if row['context_tokens'] == 512 else right
+                inputs = root / 'qwen-context-runs.json'
+                inputs.write_text(json.dumps(raw))
+                previous = [root / f'qwen-context-request-{c}.json' for c in (512, 4096)]
+                for path in previous:
+                    path.write_text('stale request')
+                result = subprocess.run([sys.executable, '-B',
+                    str(ROOT / 'evidence/summarize_qwen_context.py'), str(root)],
+                    capture_output=True, text=True, timeout=5)
+                self.assertEqual(result.returncode, 0, result.stderr)
+                report = json.loads((root / 'qwen-context-report.json').read_text())
+                self.assertEqual(report['illustrative_process_budget_mib'], expected)
+                if expected is None:
+                    self.assertTrue(all(not p.exists() for p in previous))
+                    self.assertIsNone(report['planner_reports'])
+                else:
+                    self.assertTrue(left < expected*mib < right)
+                    self.assertEqual([report['planner_reports'][str(c)]['decision'] for c in (512,4096)],
+                                     ['within_observed_budget','over_budget'])
+                    for path in previous:
+                        self.assertEqual(json.loads(path.read_text())['budget']['ram_mib'], expected)
+                self.assertEqual(json.loads(inputs.read_text()), raw)
