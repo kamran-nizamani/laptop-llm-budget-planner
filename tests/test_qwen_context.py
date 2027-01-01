@@ -1,6 +1,7 @@
 """Regression checks for the checked-in, offline controlled comparison."""
 import copy
 import json
+import os
 from pathlib import Path
 import sys
 import subprocess
@@ -105,6 +106,61 @@ class ContextEvidenceTests(unittest.TestCase):
             self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
             self.assertIn('non-finite number', result.stderr)
             self.assertEqual(existing.read_text(), 'old report')
+
+    @unittest.skipUnless(hasattr(os, 'mkfifo'), 'POSIX named pipes required')
+    def test_cli_refuses_nonregular_evidence_without_touching_outputs(self):
+        command = [sys.executable, '-B',
+                   str(ROOT / 'evidence/summarize_qwen_context.py')]
+        for linked in (False, True):
+            with self.subTest(linked=linked), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                raw = root / 'qwen-context-runs.json'
+                pipe = root / 'pipe' if linked else raw
+                os.mkfifo(pipe)
+                if linked:
+                    raw.symlink_to(pipe.name)
+                report = root / 'qwen-context-report.json'
+                report.write_bytes(b'prior report')
+                result = subprocess.run(command + [directory], capture_output=True,
+                                        text=True, timeout=5)
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertIn('regular file', result.stderr)
+                self.assertEqual(report.read_bytes(), b'prior report')
+                self.assertFalse((root / 'qwen-context-request-512.json').exists())
+
+    def test_cli_rejects_oversized_evidence_before_writing(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            raw = root / 'qwen-context-runs.json'
+            raw.write_bytes(json.dumps(self.inputs).encode() + b' ' * 1_000_000)
+            report = root / 'qwen-context-report.json'
+            report.write_bytes(b'prior report')
+            result = subprocess.run(
+                [sys.executable, '-B', str(ROOT / 'evidence/summarize_qwen_context.py'),
+                 directory], capture_output=True, text=True, timeout=5)
+            self.assertEqual(result.returncode, 2, result.stderr)
+            self.assertIn('maximum', result.stderr)
+            self.assertEqual(report.read_bytes(), b'prior report')
+            self.assertFalse((root / 'qwen-context-request-512.json').exists())
+
+    def test_cli_accepts_regular_evidence_symlink(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / 'original.json'
+            original = (ROOT / 'evidence/qwen-context-runs.json').read_bytes()
+            source.write_bytes(original)
+            try:
+                (root / 'qwen-context-runs.json').symlink_to(source.name)
+            except (OSError, NotImplementedError) as exc:
+                self.skipTest(f'symlink unavailable: {exc}')
+            result = subprocess.run(
+                [sys.executable, '-B', str(ROOT / 'evidence/summarize_qwen_context.py'),
+                 directory], capture_output=True, text=True, timeout=5)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertEqual(source.read_bytes(), original)
+            for name in ('qwen-context-report.json', 'qwen-context-request-512.json',
+                         'qwen-context-request-4096.json'):
+                self.assertEqual((root / name).read_bytes(), (ROOT / 'evidence' / name).read_bytes())
 
     def test_rejects_confound(self):
         raw = copy.deepcopy(self.inputs)
