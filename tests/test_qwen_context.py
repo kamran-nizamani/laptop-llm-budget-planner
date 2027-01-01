@@ -3,6 +3,8 @@ import copy
 import json
 from pathlib import Path
 import sys
+import subprocess
+import tempfile
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -32,8 +34,73 @@ class ContextEvidenceTests(unittest.TestCase):
         self.assertIsNone(report['illustrative_process_budget_mib'])
         self.assertEqual(requests, {})
 
+    def test_cli_rerun_with_overlap_invalidates_previous_request_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            inputs = root / 'qwen-context-runs.json'
+            report = root / 'qwen-context-report.json'
+            requests = [root / f'qwen-context-request-{c}.json' for c in (512, 4096)]
+            command = [sys.executable, '-B',
+                       str(ROOT / 'evidence/summarize_qwen_context.py'), str(root)]
+            inputs.write_text(json.dumps(self.inputs))
+            first = subprocess.run(command, capture_output=True, text=True, timeout=5)
+            self.assertEqual(first.returncode, 0, first.stderr)
+            self.assertTrue(all(p.is_file() for p in requests))
+            self.assertEqual(json.loads(report.read_text())['illustrative_process_budget_mib'], 907)
+            # Synthetic overlap is not a new measurement.
+            raw = copy.deepcopy(self.inputs)
+            for row in raw['samples']:
+                row['peak_rss_bytes'] = 800 * 1024**2
+            inputs.write_text(json.dumps(raw))
+            input_bytes = inputs.read_bytes()
+            unrelated = root / 'keep.json'
+            unrelated.write_text('do not touch')
+            second = subprocess.run(command, capture_output=True, text=True, timeout=5)
+            self.assertEqual(second.returncode, 0, second.stderr)
+            self.assertIsNone(json.loads(report.read_text())['illustrative_process_budget_mib'])
+            self.assertEqual(inputs.read_bytes(), input_bytes)
+            self.assertEqual(unrelated.read_text(), 'do not touch')
+            for path in requests:
+                self.assertFalse(path.exists(), f'stale request: {path.name}')
+            # A subsequent valid separating run can regenerate the requests.
+            inputs.write_text(json.dumps(self.inputs))
+            third = subprocess.run(command, capture_output=True, text=True, timeout=5)
+            self.assertEqual(third.returncode, 0, third.stderr)
+            self.assertTrue(all(p.is_file() for p in requests))
+
     def test_rejects_confound(self):
         raw = copy.deepcopy(self.inputs)
         raw['samples'][0]['prompt_tokens'] += 1
         with self.assertRaisesRegex(ValueError, 'different token counts'):
+            summarize(raw)
+
+    def test_rejects_changed_protocol_metadata(self):
+        changes = {
+            'fixed_flags_except_context': ['-ngl', '1'],
+            'generation': {**self.inputs['generation'], 'cache_prompt': True},
+            'runner_banner': 'unexpected build',
+            'runner_release_sha256': '0' * 64,
+            'readiness_deadline_seconds': 10,
+        }
+        for key, value in changes.items():
+            with self.subTest(key=key):
+                raw = copy.deepcopy(self.inputs)
+                raw[key] = value
+                with self.assertRaisesRegex(ValueError, 'protocol|runner'):
+                    summarize(raw)
+
+    def test_rejects_invalid_metrics_even_if_ranges_overlap(self):
+        for field, value in [('peak_rss_bytes', -1), ('ttft_ms', -1), ('ttft_ms', True)]:
+            with self.subTest(field=field, value=value):
+                raw = copy.deepcopy(self.inputs)
+                for row in raw['samples']:
+                    row['peak_rss_bytes'] = 800 * 1024**2
+                raw['samples'][0][field] = value
+                with self.assertRaisesRegex(ValueError, field):
+                    summarize(raw)
+
+    def test_invalid_model_file_size_is_rejected(self):
+        raw = copy.deepcopy(self.inputs)
+        raw['model_file_bytes'] = -1
+        with self.assertRaisesRegex(ValueError, 'model_file_bytes'):
             summarize(raw)
