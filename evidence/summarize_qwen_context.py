@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import statistics
 import stat
@@ -113,8 +114,9 @@ def summarize(raw):
              'planner_reports': decisions}, requests)
 
 
-def validate_output_paths(paths):
+def validate_output_paths(input_path, paths):
     """Reject aliases and nonregular entries before touching any derived output."""
+    input_metadata = input_path.stat()
     for path in paths:
         try:
             metadata = path.lstat()
@@ -122,14 +124,18 @@ def validate_output_paths(paths):
             continue
         if not stat.S_ISREG(metadata.st_mode) or metadata.st_nlink != 1:
             raise ValueError(f'unsafe output path: {path.name} must be a regular file with no other hard links')
+        # A regular output may itself be the target of the input symlink.
+        if os.path.samestat(input_metadata, metadata):
+            raise ValueError(f'unsafe output path: {path.name} aliases raw evidence')
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('results_dir', type=Path, help='directory containing qwen-context-runs.json')
     root = parser.parse_args().results_dir
+    input_path = root / 'qwen-context-runs.json'
     try:
-        data = read_profile_bundle(root / 'qwen-context-runs.json')
+        data = read_profile_bundle(input_path)
         if len(data) > MAX_INPUT_BYTES:
             raise ValueError(f'JSON exceeds maximum of {MAX_INPUT_BYTES} bytes')
         raw = json.loads(data.decode('utf-8'),
@@ -143,7 +149,7 @@ if __name__ == '__main__':
     request_paths = {ctx: root / f'qwen-context-request-{ctx}.json' for ctx in CONTEXTS}
     report_path = root / 'qwen-context-report.json'
     try:
-        validate_output_paths([*request_paths.values(), report_path])
+        validate_output_paths(input_path, [*request_paths.values(), report_path])
         for ctx, path in request_paths.items():
             if ctx in requests:
                 path.write_text(json.dumps(requests[ctx], indent=2)+'\n')
