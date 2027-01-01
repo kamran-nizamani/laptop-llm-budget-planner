@@ -9,7 +9,7 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from planner import (MAX_INPUT_BYTES, MAX_RAM_MIB, as_object, evaluate, label, no_nonfinite,
-                     number, percentile95, unique_fields)
+                     number, percentile95, read_profile_bundle, unique_fields)
 from run_qwen_context import (
     CONTEXTS, FIXED_FLAGS, GEN, READINESS_SECONDS, REV, RUNNER_ARCHIVE_SHA,
     RUNNER_BUILD, SCOPE, SHA,
@@ -129,8 +129,7 @@ if __name__ == '__main__':
     parser.add_argument('results_dir', type=Path, help='directory containing qwen-context-runs.json')
     root = parser.parse_args().results_dir
     try:
-        with (root / 'qwen-context-runs.json').open('rb') as stream:
-            data = stream.read(MAX_INPUT_BYTES + 1)
+        data = read_profile_bundle(root / 'qwen-context-runs.json')
         if len(data) > MAX_INPUT_BYTES:
             raise ValueError(f'JSON exceeds maximum of {MAX_INPUT_BYTES} bytes')
         raw = json.loads(data.decode('utf-8'),

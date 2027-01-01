@@ -82,7 +82,9 @@ Duplicate JSON fields and non-finite JSON constants are rejected before any
 derived output is written, rather than silently accepting the last value.
 The CLI requires exactly one results directory and accepts a raw JSON file
 of at most 1,000,000 bytes (including whitespace), matching the planner's
-input bound. Invalid arguments or oversized evidence exit with code 2
+input bound. It uses the planner's bounded regular-file reader; named pipes
+and nonregular inputs are rejected, while links to ordinary input files remain
+supported. Invalid arguments or oversized evidence exit with code 2
 without modifying prior derived outputs. Before modifying any derived file,
 the CLI checks all three output paths and rejects symbolic links (including
 dangling links), multiply linked files and nonregular entries with exit 2.
