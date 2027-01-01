@@ -80,6 +80,10 @@ The summary checks recorded build/archive identifiers, fixed flags, generation
 settings, readiness deadline, and numeric metrics before deriving a result.
 Duplicate JSON fields and non-finite JSON constants are rejected before any
 derived output is written, rather than silently accepting the last value.
+The replay CLI also uses the planner's bounded regular-file reader (maximum
+1,000,000 bytes); named pipes and nonregular inputs are rejected before parsing.
+Links to ordinary input files remain supported. This does not validate output
+path aliases or make concurrent directory changes safe.
 These checks establish consistency with the declared study protocol; they do
 not authenticate the recorded measurements or independently verify the archive.
 
