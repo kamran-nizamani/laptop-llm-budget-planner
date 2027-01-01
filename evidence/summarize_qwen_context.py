@@ -7,7 +7,8 @@ import statistics
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from planner import evaluate, no_nonfinite, number, percentile95, unique_fields
+from planner import (MAX_INPUT_BYTES, evaluate, no_nonfinite, number,
+                     percentile95, read_profile_bundle, unique_fields)
 from run_qwen_context import (
     CONTEXTS, FIXED_FLAGS, GEN, READINESS_SECONDS, REV, RUNNER_ARCHIVE_SHA,
     RUNNER_BUILD, SHA,
@@ -91,7 +92,10 @@ def summarize(raw):
 if __name__ == '__main__':
     root = Path(sys.argv[1])
     try:
-        raw = json.loads((root / 'qwen-context-runs.json').read_text(encoding='utf-8'),
+        data = read_profile_bundle(root / 'qwen-context-runs.json')
+        if len(data) > MAX_INPUT_BYTES:
+            raise ValueError(f'JSON exceeds maximum of {MAX_INPUT_BYTES} bytes')
+        raw = json.loads(data.decode('utf-8'),
                          object_pairs_hook=unique_fields, parse_constant=no_nonfinite)
         report, requests = summarize(raw)
     except (ValueError, OSError, RecursionError) as exc:
