@@ -24,9 +24,33 @@ GEN = {'prompt': PROMPT, 'n_predict': 16, 'stream': True, 'return_tokens': True,
        'temperature': 0, 'seed': 42, 'cache_prompt': False, 'ignore_eos': True}
 MODEL_REV = '499bc8821c6b12b4e53c5bffcb21ec206f212d81'
 MODEL_SHA = '66967fbece6dbe97886593fdbb73589584927e29119ec31f08090732d1861739'
+RUNNER_BUILD_NUMBER = '13170'
+RUNNER_COMMIT = 'b03a763b5'
+RUNNER_BUILD = f'build {RUNNER_BUILD_NUMBER}, commit {RUNNER_COMMIT}'
 MODEL_SOURCE = f'https://huggingface.co/ggml-org/models/blob/{MODEL_REV}/tinyllamas/stories15M-q4_0.gguf'
 FLAGS = ['-ngl','0','-t','2','-tb','2','-c','128','-b','32','-ub','32',
          '-np','1','-ctk','f16','-ctv','f16','--host','127.0.0.1','--no-ui']
+
+
+def matches_runner_build(banner):
+    # Compare complete identifiers, not a substring of a newer commit or a
+    # conflicting version record. A reported banner is not binary attestation.
+    if not isinstance(banner, str):
+        return False
+    identifiers = re.findall(r'\bbuild ([0-9]+), commit ([0-9a-fA-F]+)\b', banner)
+    return bool(identifiers) and set(identifiers) == {(RUNNER_BUILD_NUMBER, RUNNER_COMMIT)}
+
+
+def verified_runner_banner(server):
+    try:
+        version = subprocess.run([str(server), '--version'], capture_output=True,
+                                 text=True, check=True, timeout=5)
+    except (OSError, subprocess.SubprocessError, UnicodeError) as exc:
+        raise SystemExit('Could not verify llama.cpp build') from exc
+    banner = '\n'.join(part.strip() for part in (version.stdout, version.stderr) if part.strip())
+    if not matches_runner_build(banner):
+        raise SystemExit('Unexpected llama.cpp build')
+    return banner
 
 
 def validate_output(path):
@@ -222,6 +246,7 @@ def main():
     with model.open('rb') as file:
         if hashlib.file_digest(file, 'sha256').hexdigest() != MODEL_SHA:
             raise SystemExit('Weight SHA-256 mismatch')
+    verified_runner_banner(server)
     cpuinfo = Path('/proc/cpuinfo').read_text()
     cpu = re.search(r'^model name\s*:\s*(.+)$', cpuinfo, re.MULTILINE)[1]
     desc = platform.freedesktop_os_release().get('PRETTY_NAME', platform.system())
@@ -229,7 +254,7 @@ def main():
     prompt_counts = set()
     for _ in range(args.runs):
         try:
-            row, count = trial(server, model, args.output.with_suffix('.failed.log'))
+            row, count = trial(server, model, args.output.with_suffix('.failed.log'), expected_context=128)
             prompt_counts.add(count)
         except TimeoutError as exc:
             row = {'failure': 'timeout'}
