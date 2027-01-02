@@ -11,9 +11,10 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from planner import (MAX_INPUT_BYTES, MAX_RAM_MIB, as_object, evaluate, label, no_nonfinite,
                      number, percentile95, read_profile_bundle, unique_fields)
+from run_cloud_cpu import matches_runner_build
 from run_qwen_context import (
     CONTEXTS, FIXED_FLAGS, GEN, READINESS_SECONDS, REV, RUNNER_ARCHIVE_SHA,
-    RUNNER_BUILD, SCOPE, SHA,
+    SCOPE, SHA,
 )
 
 MIB = 1024**2
@@ -33,7 +34,7 @@ def summarize(raw):
     if raw['model_revision'] != REV or raw['model_sha256'] != SHA:
         raise ValueError('unexpected model provenance')
     banner = raw.get('runner_banner')
-    if (not isinstance(banner, str) or RUNNER_BUILD not in banner
+    if (not matches_runner_build(banner)
             or raw.get('runner_release_sha256') != RUNNER_ARCHIVE_SHA):
         raise ValueError('unexpected runner provenance')
     # Do not label altered runtime or generation settings as the pinned study.
