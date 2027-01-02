@@ -8,7 +8,7 @@ import platform
 import re
 import subprocess
 
-from run_cloud_cpu import FLAGS, GEN, trial
+from run_cloud_cpu import FLAGS, GEN, trial, validate_runner_paths, write_runner_output
 
 REV = '8e42d41f70cb6c571f58c3f31bd9287b372d97cc'
 SHA = 'b0638f08417a2d3c8652760462eb5407c6e30173cf9608ad0820757a281eea0e'
@@ -28,6 +28,7 @@ def main():
     parser.add_argument('output', type=Path)
     args = parser.parse_args()
     server, model = args.server.resolve(), args.model.resolve()
+    validate_runner_paths(server, model, args.output)
     version = subprocess.run([str(server), '--version'], capture_output=True, text=True, check=True)
     banner = (version.stdout + version.stderr).strip()
     if RUNNER_BUILD not in banner:
@@ -64,7 +65,7 @@ def main():
         'generation': GEN, 'readiness_deadline_seconds': READINESS_SECONDS,
         'samples': rows,
     }
-    args.output.write_text(json.dumps(result, indent=2)+'\n')
+    write_runner_output(args.output, (json.dumps(result, indent=2)+'\n').encode('utf-8'))
     if any('failure' in row for row in rows):
         raise SystemExit('One or more runs failed; failure records were retained')
     if len({row['prompt_tokens'] for row in rows}) != 1:

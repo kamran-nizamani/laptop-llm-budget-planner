@@ -10,6 +10,7 @@ import platform
 import re
 import secrets
 import socket
+import stat
 import subprocess
 import sys
 import tempfile
@@ -26,6 +27,47 @@ MODEL_SHA = '66967fbece6dbe97886593fdbb73589584927e29119ec31f08090732d1861739'
 MODEL_SOURCE = f'https://huggingface.co/ggml-org/models/blob/{MODEL_REV}/tinyllamas/stories15M-q4_0.gguf'
 FLAGS = ['-ngl','0','-t','2','-tb','2','-c','128','-b','32','-ub','32',
          '-np','1','-ctk','f16','-ctv','f16','--host','127.0.0.1','--no-ui']
+
+
+def validate_output(path):
+    if not path.parent.is_dir():
+        raise ValueError(f'Output directory does not exist: {path.parent}')
+    try:
+        metadata = path.lstat()
+    except FileNotFoundError:
+        return None
+    if not stat.S_ISREG(metadata.st_mode) or metadata.st_nlink != 1:
+        raise ValueError(f'Output must be a regular, unshared file: {path}')
+    return metadata
+
+
+def validate_runner_paths(server, model, output):
+    try:
+        protected = [source.stat() for source in (server, model)]
+        if any(not stat.S_ISREG(source.st_mode) for source in protected):
+            raise ValueError('Server and model must be regular files')
+        for path in (output, output.with_suffix('.failed.log')):
+            metadata = validate_output(path)
+            if metadata and any(os.path.samestat(metadata, source) for source in protected):
+                raise ValueError(f'Output aliases a runner input: {path}')
+    except (OSError, ValueError) as exc:
+        raise SystemExit(f'Unsafe runner path: {exc}') from exc
+
+
+def write_runner_output(path, data):
+    # Stage bytes in the same directory, then replace the name rather than
+    # truncating an existing inode (which may have acquired another alias).
+    validate_output(path)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=path.parent, prefix='.runner-',
+                                         delete=False) as stream:
+            temporary = Path(stream.name)
+            stream.write(data)
+        os.replace(temporary, path)
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
 
 
 def port_available():
@@ -157,7 +199,7 @@ def trial(server, model, debug, flags=None, expected_context=None, readiness_sec
                 }, final['tokens_evaluated']
             except Exception:
                 logs.seek(0)
-                debug.write_bytes(logs.read())
+                write_runner_output(debug, logs.read())
                 raise
             finally:
                 if process.poll() is None:
@@ -175,7 +217,8 @@ def main():
     parser.add_argument('output', type=Path)
     parser.add_argument('--runs', type=int, default=20, choices=range(1, 101))
     args = parser.parse_args()
-    model = args.model.resolve()
+    server, model = args.server.resolve(), args.model.resolve()
+    validate_runner_paths(server, model, args.output)
     with model.open('rb') as file:
         if hashlib.file_digest(file, 'sha256').hexdigest() != MODEL_SHA:
             raise SystemExit('Weight SHA-256 mismatch')
@@ -186,7 +229,7 @@ def main():
     prompt_counts = set()
     for _ in range(args.runs):
         try:
-            row, count = trial(args.server.resolve(), model, args.output.with_suffix('.failed.log'))
+            row, count = trial(server, model, args.output.with_suffix('.failed.log'))
             prompt_counts.add(count)
         except TimeoutError as exc:
             row = {'failure': 'timeout'}
@@ -218,7 +261,7 @@ def main():
                       'Fresh local llama-server process; SSE first emitted token; Linux VmHWM.',
                       'runs': result}],
     }
-    args.output.write_text(json.dumps(bundle, indent=2)+'\n')
+    write_runner_output(args.output, (json.dumps(bundle, indent=2)+'\n').encode('utf-8'))
 
 
 if __name__ == '__main__':
