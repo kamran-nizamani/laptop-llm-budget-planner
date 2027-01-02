@@ -30,7 +30,13 @@ python3 evidence/run_cloud_cpu.py llama-b13170/llama-server stories15M-q4_0.gguf
 python3 planner.py local-measurements.json
 ```
 
-The runner needs Python 3.11+ and Linux `/proc`, binds only to a private loopback port with a random per-process API token, and stops the server after each run. It uses no remote calls or runtime model downloads. The runner checks the model SHA, generation counts, absence of prompt cache reuse, and that the output wasn't truncated. Every measured attempt is recorded; failed attempts are not discarded.
+The runner needs Python 3.11+ and Linux `/proc`, binds only to a private loopback port with a random per-process API token, and stops the server after each run. It uses no remote calls or runtime model downloads. The runner checks the model SHA, the installed server's self-reported pinned
+build and commit, the reported single-slot 128-token context, generation counts,
+absence of prompt cache reuse, and that the output wasn't truncated. Failed
+attempts are retained alongside successful attempts if there is one verified
+prompt-token count. If no trial succeeds, or successful trials disagree on that
+count, the command exits unsuccessfully without replacing any previous profile.
+Check the exit status before using a profile left by an earlier run.
 
 **Timing protocol:** process launch to receipt of the first streamed token ID, including server startup, up to a few milliseconds of readiness polling, model load, prefill, first decode and local IPC. This is a **fresh-process cold workload**, not cold disk cache; OS file caching was not cleared. Peak RSS is Linux process `VmHWM`, read after streaming completes, not total system RAM or allocator reservations. The recorded sample describes one prompt, artifact, runtime and cloud CPU class, not gateway/server concurrency, different models, or your target laptop. The 20-run result is a workflow demonstration, not a general performance prediction.
 
@@ -66,8 +72,13 @@ and [llama.cpp Ubuntu x64 release archive](https://github.com/ggml-org/llama.cpp
 The model SHA-256 is `b0638f08417a2d3c8652760462eb5407c6e30173cf9608ad0820757a281eea0e`.
 The runner archive SHA-256 is
 `f178de154e1cdaea2903ed1f23b76547f534969e7aae31f49a11543432fb58a6`.
-Verify the archive before extracting it; the script separately verifies the
-installed server version and model checksum. Neither binary nor weights are
+Verify the archive before extracting it; both runners separately check the
+installed server's self-reported build and commit and the model checksum.
+The version query has a five-second timeout; errors, missing identifiers,
+conflicting builds and longer commit-prefix matches are rejected before trials.
+The summary uses the same complete-identifier check on the recorded banner.
+A version banner is not an executable or archive checksum, and these checks
+do not independently authenticate the supplied measurements. Neither binary nor weights are
 distributed in this project.
 
 ```bash

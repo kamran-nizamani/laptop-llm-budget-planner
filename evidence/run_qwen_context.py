@@ -6,14 +6,13 @@ import os
 from pathlib import Path
 import platform
 import re
-import subprocess
 
-from run_cloud_cpu import FLAGS, GEN, trial, validate_runner_paths, write_runner_output
+from run_cloud_cpu import (FLAGS, GEN, RUNNER_BUILD, trial, validate_runner_paths,
+                           verified_runner_banner, write_runner_output)
 
 REV = '8e42d41f70cb6c571f58c3f31bd9287b372d97cc'
 SHA = 'b0638f08417a2d3c8652760462eb5407c6e30173cf9608ad0820757a281eea0e'
 CONTEXTS = (512, 4096)
-RUNNER_BUILD = 'build 13170, commit b03a763b5'
 RUNNER_ARCHIVE_SHA = 'f178de154e1cdaea2903ed1f23b76547f534969e7aae31f49a11543432fb58a6'
 READINESS_SECONDS = 30
 SCOPE = 'Linux cloud CPU only; fresh process, not guaranteed disk-cold'
@@ -29,10 +28,7 @@ def main():
     args = parser.parse_args()
     server, model = args.server.resolve(), args.model.resolve()
     validate_runner_paths(server, model, args.output)
-    version = subprocess.run([str(server), '--version'], capture_output=True, text=True, check=True)
-    banner = (version.stdout + version.stderr).strip()
-    if RUNNER_BUILD not in banner:
-        raise SystemExit('Unexpected llama.cpp build')
+    banner = verified_runner_banner(server)
     with model.open('rb') as source:
         if hashlib.file_digest(source, 'sha256').hexdigest() != SHA:
             raise SystemExit('Unexpected GGUF checksum')
