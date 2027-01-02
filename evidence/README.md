@@ -161,3 +161,14 @@ The offline test uses a synthetic HTTP/SSE
 subprocess on loopback and the real trial entry point; it does not run a model
 or authenticate the server's counters. The expected field types match the pinned llama.cpp
 [native completion serializer](https://github.com/ggml-org/llama.cpp/blob/b03a763b5/tools/server/server-task.cpp) and [partial event generation](https://github.com/ggml-org/llama.cpp/blob/b03a763b5/tools/server/server-context.cpp).
+
+
+Both Linux evidence-runner commands check their report and sibling
+`.failed.log` paths before hashing weights or launching the server.
+Inputs must be regular files; output aliases, symlinks, hard-linked
+files, nonregular files and missing parent directories are rejected.
+Each output is staged in its own directory and replaced only after
+writing its bytes; a failed replacement leaves the previous file
+intact. This protects ordinary accidental collisions, not hostile
+concurrent changes to parent directories. No external model or service
+is needed by the path regression tests.
